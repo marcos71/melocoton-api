@@ -62,3 +62,6 @@ melocoton:
     login-per-ip: 30
     per-user: 60
     window: 1m
+  jobs:
+    # Secret the scheduler sends to call /api/v1/jobs/** (D-55): at least 32 characters.
+    service-token: ${JOBS_SERVICE_TOKEN}

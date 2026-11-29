@@ -51,3 +51,24 @@ class InvalidDateRange(message: String) : BusinessRuleViolation(
     message = message,
     kind = BusinessErrorKind.INVALID,
 )
+
+/** A Presente cannot be recorded before the lesson starts; only Ausente can (D-12). */
+class AttendanceNotStarted : BusinessRuleViolation(
+    code = "attendance_not_started",
+    message = "La clase todavía no empezó: por ahora solo se puede marcar Ausente.",
+    kind = BusinessErrorKind.CONFLICT,
+)
+
+/** Attendance is recorded or corrected only on the day of the lesson, until 23:59 (D-02, DI-97). */
+class AttendanceWindowClosed : BusinessRuleViolation(
+    code = "attendance_window_closed",
+    message = "La asistencia solo se carga el día de la clase, hasta las 23:59.",
+    kind = BusinessErrorKind.CONFLICT,
+)
+
+/** The attendance of a make-up cannot be corrected or undone once recorded (D-16). */
+class AttendanceCorrectionBlocked : BusinessRuleViolation(
+    code = "attendance_correction_blocked",
+    message = "La asistencia a una recuperación no se puede corregir.",
+    kind = BusinessErrorKind.CONFLICT,
+)

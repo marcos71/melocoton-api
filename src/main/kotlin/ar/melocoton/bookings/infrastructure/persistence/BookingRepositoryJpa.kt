@@ -16,8 +16,8 @@ import java.sql.SQLException
 import java.time.LocalDate
 
 /**
- * Adapter of [BookingRepository]. Entity reads and single-row writes go through JPA; the two bulk
- * writes (fixed bookings with ON CONFLICT, and cancelling a student's fixed bookings) are plain SQL.
+ * Adapter of [BookingRepository]. Entity reads and single-row writes go through JPA; the bulk
+ * writes (fixed bookings with ON CONFLICT, cancelling a student's fixed bookings, closing attendance) are plain SQL.
  * JDBC and JPA share the transaction and the connection of the use case.
  */
 @Repository
@@ -109,6 +109,16 @@ class BookingRepositoryJpa(
             reason.name, studentId, slotId, fromDate,
         )
 
+    override fun markUnrecorded(lastClosedDate: LocalDate): Int =
+        // Locking in id order keeps two runs, or a run and an attendance write, from deadlocking. The status
+        // predicate is re-checked after a wait (READ COMMITTED), so a row just marked present is skipped.
+        // The recorder stays null: the pair check requires both or neither, and nobody recorded this.
+        jdbc.update(
+            """UPDATE booking SET status = ? WHERE id IN (
+                   SELECT id FROM booking WHERE status = ? AND lesson_date <= ? ORDER BY id FOR UPDATE)""",
+            BookingStatus.UNRECORDED.name, BookingStatus.SCHEDULED.name, lastClosedDate,
+        )
+
     override fun findSlotId(bookingId: Long): Long? = jpa.findSlotId(bookingId)
 
     override fun lockById(bookingId: Long): Booking? = jpa.lockById(bookingId)?.toDomain()
@@ -119,6 +129,8 @@ class BookingRepositoryJpa(
         val entity = checkNotNull(jpa.findByIdOrNull(booking.id)) { "Booking ${booking.id} disappeared" }
         entity.status = booking.status
         entity.cancellationReason = booking.cancellationReason
+        entity.attendanceRecordedBy = booking.attendanceRecordedBy
+        entity.attendanceRecordedAt = booking.attendanceRecordedAt
         jpa.flush()
     }
 

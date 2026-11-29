@@ -54,6 +54,12 @@ interface BookingRepository {
      */
     fun cancelScheduledFixed(studentId: Long, slotId: Long, fromDate: LocalDate, reason: CancellationReason): Int
 
+    /**
+     * Every scheduled booking with lesson date on or before [lastClosedDate] becomes UNRECORDED (RF-59).
+     * Idempotent. Returns how many changed.
+     */
+    fun markUnrecorded(lastClosedDate: LocalDate): Int
+
     /** The slot of a booking, or null when it does not exist. Plain read, to know which slot to lock. */
     fun findSlotId(bookingId: Long): Long?
 
