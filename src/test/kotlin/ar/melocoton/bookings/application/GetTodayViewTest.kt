@@ -1,5 +1,6 @@
 package ar.melocoton.bookings.application
 
+import ar.melocoton.bookings.application.port.BookingRepository
 import ar.melocoton.bookings.application.port.TodayLesson
 import ar.melocoton.bookings.application.port.TodayQueries
 import ar.melocoton.bookings.domain.AttendanceMark
@@ -33,6 +34,7 @@ import java.time.ZoneOffset
 class GetTodayViewTest(
     @Autowired private val slots: SlotRepository,
     @Autowired private val queries: TodayQueries,
+    @Autowired private val bookings: BookingRepository,
     @Autowired private val jdbc: JdbcTemplate,
 ) {
     private val fixtures = SchemaFixtures(jdbc)
@@ -222,21 +224,16 @@ class GetTodayViewTest(
     }
 
     @Test
-    fun `DI49_undoAllowedOnlyForMarkedBookingsInTheWindow`() {
+    fun `DI106_lateMarkIsFinalInToday`() {
         val slotId = slot(start = "11:00", end = "13:00")
-        val marked = book(fixedStudent("Ana", slotId), slotId)
-        book(fixedStudent("Beto", slotId), slotId)
-        val makeupStudent = fixedStudent("Carla", slotId)
-        val absence = fixtures.booking(makeupStudent, slotId, status = "ABSENT_RECOVERABLE", date = today.minusDays(7))
-        fixtures.booking(makeupStudent, slotId, type = "MAKEUP", status = "PRESENT", originalBookingId = absence, date = today)
-        jdbc.update("UPDATE booking SET status = 'PRESENT' WHERE id = ?", marked)
+        val bookingId = book(fixedStudent("Ana", slotId), slotId)
+        val afterClose = Clock.fixed(
+            LocalDateTime.parse("${today}T23:59:30").atZone(WorkshopTime.ZONE).toInstant(), ZoneOffset.UTC,
+        )
 
-        val inWindow = lesson("12:00", slotId).bookings.associateBy { it.student.name }
-        val afterClose = lesson("23:59:30", slotId).bookings.associateBy { it.student.name }
+        RecordLateAttendance(bookings, afterClose).record(bookingId, AttendanceMark.PRESENT, fixtures.user("LEAD_TEACHER"))
 
-        assertThat(inWindow.getValue("Ana").undoAllowed).isTrue()
-        assertThat(inWindow.getValue("Beto").undoAllowed).isFalse()
-        assertThat(inWindow.getValue("Carla").undoAllowed).isFalse()
-        assertThat(afterClose.getValue("Ana").undoAllowed).isFalse()
+        val ana = lesson("23:59:30", slotId).bookings.single()
+        assertThat(ana.allowedMarks).isEmpty()
     }
 }

@@ -58,20 +58,6 @@ class BookingRepositoryJpaTest(
         ).isEqualTo(recordedAt)
     }
 
-    @Test
-    fun `DI49_saveClearsAttendanceRecorder`() {
-        val teacher = fixtures.user("LEAD_TEACHER")
-        val id = booking(lessonDate, status = "PRESENT")
-        jdbc.update("UPDATE booking SET attendance_recorded_by = ?, attendance_recorded_at = now() WHERE id = ?", teacher, id)
-        val booking = checkNotNull(bookings.lockById(id))
-
-        booking.undoAttendance(occupancy = 1, capacity = Slot.CAPACITY, now = LocalDateTime.of(lessonDate, LocalTime.of(18, 30)))
-        bookings.save(booking)
-
-        assertThat(statusOf(id)).isEqualTo("SCHEDULED")
-        assertThat(jdbc.queryForObject("SELECT attendance_recorded_by FROM booking WHERE id = ?", Long::class.java, id)).isNull()
-        assertThat(jdbc.queryForObject("SELECT attendance_recorded_at FROM booking WHERE id = ?", Instant::class.java, id)).isNull()
-    }
 
     @Test
     fun `RF59_markUnrecordedOnlyScheduledUpToTheDate`() {

@@ -60,8 +60,6 @@ data class TodayBookingResponse(
     val status: BookingStatus,
     @field:Schema(description = "The marks the teacher can still apply; empty when the window is closed (DI-70)")
     val allowedMarks: List<AttendanceMark>,
-    @field:Schema(description = "A recorded attendance can be undone (DI-99)")
-    val undoAllowed: Boolean,
     val student: StudentContactResponse,
     @field:Schema(description = "Only for a drop-in class; null for any other type (RN-11)")
     val prepaymentStatus: PrepaymentStatus?,
@@ -116,7 +114,6 @@ private fun TodayBooking.toResponse() = TodayBookingResponse(
     type = type,
     status = status,
     allowedMarks = allowedMarks.sorted(),
-    undoAllowed = undoAllowed,
     student = student.toResponse(),
     prepaymentStatus = prepaymentStatus,
     pieces = pieces.map { it.toResponse() },

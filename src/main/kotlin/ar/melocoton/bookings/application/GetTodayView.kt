@@ -11,7 +11,6 @@ import ar.melocoton.bookings.application.port.TodayView
 import ar.melocoton.bookings.domain.BookingStatus
 import ar.melocoton.bookings.domain.SlotSchedule
 import ar.melocoton.bookings.domain.allowedAttendanceMarks
-import ar.melocoton.bookings.domain.attendanceUndoAllowed
 import ar.melocoton.bookings.domain.effectiveStatus
 import ar.melocoton.bookings.domain.lessonOf
 import ar.melocoton.bookings.domain.lessonPhase
@@ -90,7 +89,6 @@ class GetTodayView(
             type = type,
             status = effective,
             allowedMarks = allowedAttendanceMarks(type, effective, lessonDate, slot.startTime, now),
-            undoAllowed = attendanceUndoAllowed(type, effective, lessonDate, now),
             student = TodayStudent(studentId, studentName, studentPhone),
             prepaymentStatus = prepaymentStatusOf(type, prepaid),
             pieces = pieces.map { it.toPiece() },

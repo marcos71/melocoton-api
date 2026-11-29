@@ -78,28 +78,46 @@ fun allowedAttendanceMarks(
     .filter { attendanceResult(type, it) != status }
     .toSet()
 
+private const val LATE_ATTENDANCE_CANCELLED_MESSAGE = "Esta reserva está cancelada: no hay asistencia para cargar."
+private const val LATE_ATTENDANCE_NOT_CLOSED_MESSAGE =
+    "Esta clase todavía no cerró: hasta las 23:59 de su día, la asistencia se carga desde Hoy."
+private const val LATE_ATTENDANCE_ALREADY_MARKED_MESSAGE =
+    "Esta reserva ya no está sin registrar: puede que otra docente ya haya cargado la asistencia."
+
+private const val LATE_ATTENDANCE_MAKEUP_MESSAGE =
+    "Por ahora no se puede cargar tarde la asistencia de una recuperación."
+
+/** The 409 for a booking that is not effectively unrecorded, worded for the state it is in (DI-109). */
+private fun lateAttendanceStatusConflict(effectiveStatus: BookingStatus) = BookingStatusConflict(
+    when (effectiveStatus) {
+        BookingStatus.CANCELLED -> LATE_ATTENDANCE_CANCELLED_MESSAGE
+        BookingStatus.SCHEDULED -> LATE_ATTENDANCE_NOT_CLOSED_MESSAGE
+        else -> LATE_ATTENDANCE_ALREADY_MARKED_MESSAGE
+    },
+)
+
 /**
- * The first rule that forbids undoing the attendance of the booking (DI-99), or null when it is allowed.
- * There is no start-time check: an Ausente recorded before the lesson began can be undone.
+ * The first rule that forbids recording attendance afterwards (DI-106), or null when it is allowed. The order is
+ * part of the contract: the window, then the status, then the make-up block. The status conflict says why the
+ * booking is not unrecorded: cancelled, day not closed yet, or already marked (DI-109).
  *
- * In iteration 6, D-16's second case (an original absence with an open or approved request) blocks the
- * undo too, and is added here as in [attendanceViolation].
+ * The window is the one of Pendientes, [unrecordedLookbackStart], inclusive. There is no start-time check (the
+ * lesson is over) and no capacity check (DI-98 does not apply). Make-ups arrive in iteration 6.
  */
-fun attendanceUndoViolation(
+fun lateAttendanceViolation(
     type: BookingType,
     status: BookingStatus,
     lessonDate: LocalDate,
     now: LocalDateTime,
-): BusinessRuleViolation? = when {
-    !attendanceWindowOpen(lessonDate, now) -> AttendanceWindowClosed()
-    status !in RECORDABLE_STATUSES -> BookingStatusConflict()
-    type == BookingType.MAKEUP && status != BookingStatus.SCHEDULED -> AttendanceCorrectionBlocked()
-    else -> null
+): BusinessRuleViolation? {
+    val current = effectiveStatus(status, lessonDate, now)
+    return when {
+        lessonDate < unrecordedLookbackStart(now.toLocalDate()) -> LateAttendanceWindowClosed()
+        current != BookingStatus.UNRECORDED -> lateAttendanceStatusConflict(current)
+        type == BookingType.MAKEUP -> AttendanceCorrectionBlocked(LATE_ATTENDANCE_MAKEUP_MESSAGE)
+        else -> null
+    }
 }
-
-/** True when there is a recorded attendance to undo. Capacity is ignored on purpose; the API still validates it. */
-fun attendanceUndoAllowed(type: BookingType, status: BookingStatus, lessonDate: LocalDate, now: LocalDateTime): Boolean =
-    status != BookingStatus.SCHEDULED && attendanceUndoViolation(type, status, lessonDate, now) == null
 
 /** First date of the Pendientes lookback, inclusive (DI-95). */
 fun unrecordedLookbackStart(today: LocalDate): LocalDate = today.minusDays(UNRECORDED_LOOKBACK_DAYS)

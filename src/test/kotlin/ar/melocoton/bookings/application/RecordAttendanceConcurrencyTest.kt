@@ -46,13 +46,18 @@ class RecordAttendanceConcurrencyTest(
     private fun clockAt(time: LocalTime): Clock =
         Clock.fixed(LocalDateTime.of(lessonDate, time).atZone(WorkshopTime.ZONE).toInstant(), WorkshopTime.ZONE)
 
+    private fun nextDayAt10() = Clock.fixed(
+        LocalDateTime.of(lessonDate.plusDays(1), LocalTime.of(10, 0)).atZone(WorkshopTime.ZONE).toInstant(),
+        WorkshopTime.ZONE,
+    )
+
+    private fun lateUseCase(clock: Clock) = RecordLateAttendance(bookings, clock)
+
     private fun inTransaction(block: () -> Unit) {
         TransactionTemplate(transactions).execute { block() }
     }
 
     private fun recordUseCase(clock: Clock) = RecordAttendance(slots, bookings, clock)
-
-    private fun undoUseCase(clock: Clock) = UndoAttendance(slots, bookings, clock)
 
     private fun closeUseCase(clock: Clock) = CloseAttendance(bookings, clock)
 
@@ -144,51 +149,50 @@ class RecordAttendanceConcurrencyTest(
     }
 
     @Test
-    fun `DI49_undoAndCloseRace`() {
+    fun `DI106_twoLateMarksAtOnce`() {
         repeat(5) {
-            withBooking(status = "PRESENT") { _, bookingId ->
-                jdbc.update(
-                    "UPDATE booking SET attendance_recorded_by = ?, attendance_recorded_at = now() WHERE id = ?",
-                    fixtures.user("LEAD_TEACHER"), bookingId,
-                )
+            withBooking(status = "UNRECORDED") { _, bookingId ->
+                val lead = fixtures.user("LEAD_TEACHER")
+                val assistant = fixtures.user("ASSISTANT_TEACHER")
+                val use = lateUseCase(nextDayAt10())
 
                 val outcomes = concurrently(
                     listOf(
-                        { undoUseCase(beforeClose).undo(bookingId); Unit },
-                        { closeUseCase(atClose).close(); Unit },
+                        { use.record(bookingId, AttendanceMark.PRESENT, lead) },
+                        { use.record(bookingId, AttendanceMark.ABSENT, assistant) },
                     ),
                 )
 
-                assertThat(outcomes).describedAs("outcomes: %s", outcomes).allSatisfy { assertThat(it.isSuccess).isTrue() }
-                val closeAt = LocalDateTime.of(lessonDate, LocalTime.of(23, 59))
-                assertThat(effectiveStatus(storedStatus(bookingId), lessonDate, closeAt)).isEqualTo(BookingStatus.UNRECORDED)
-                closeUseCase(atClose).close()
-                assertThat(storedStatus(bookingId)).isEqualTo(BookingStatus.UNRECORDED)
+                assertThat(outcomes.count { it.isSuccess }).describedAs("outcomes: %s", outcomes).isEqualTo(1)
+                val loser = outcomes.single { it.isFailure }.exceptionOrNull()
+                assertThat(loser).isInstanceOf(BookingStatusConflict::class.java)
+                val expectedRecorder = when (storedStatus(bookingId)) {
+                    BookingStatus.PRESENT -> lead
+                    BookingStatus.ABSENT_RECOVERABLE -> assistant
+                    else -> error("Unexpected final status ${storedStatus(bookingId)}")
+                }
+                assertThat(recorderOf(bookingId)).isEqualTo(expectedRecorder)
             }
         }
     }
 
     @Test
-    fun `DI49_undoAndRecordOnTheSameBooking`() {
+    fun `DI106_lateMarkAndCloseRace`() {
         repeat(5) {
             withBooking { _, bookingId ->
-                val first = fixtures.user("LEAD_TEACHER")
-                val second = fixtures.user("ASSISTANT_TEACHER")
-                inTransaction { recordUseCase(beforeClose).record(bookingId, AttendanceMark.PRESENT, first) }
+                val teacher = fixtures.user("LEAD_TEACHER")
+                val lateClock = clockAt(LocalTime.of(23, 59, 30))
 
                 val outcomes = concurrently(
                     listOf(
-                        { undoUseCase(beforeClose).undo(bookingId); Unit },
-                        { recordUseCase(beforeClose).record(bookingId, AttendanceMark.ABSENT, second); Unit },
+                        { lateUseCase(lateClock).record(bookingId, AttendanceMark.PRESENT, teacher); Unit },
+                        { closeUseCase(lateClock).close(); Unit },
                     ),
                 )
 
                 assertThat(outcomes).describedAs("outcomes: %s", outcomes).allSatisfy { assertThat(it.isSuccess).isTrue() }
-                when (storedStatus(bookingId)) {
-                    BookingStatus.SCHEDULED -> assertThat(recorderOf(bookingId)).isNull()
-                    BookingStatus.ABSENT_RECOVERABLE -> assertThat(recorderOf(bookingId)).isEqualTo(second)
-                    else -> error("Unexpected final status ${storedStatus(bookingId)}")
-                }
+                assertThat(storedStatus(bookingId)).isEqualTo(BookingStatus.PRESENT)
+                assertThat(recorderOf(bookingId)).isEqualTo(teacher)
             }
         }
     }
