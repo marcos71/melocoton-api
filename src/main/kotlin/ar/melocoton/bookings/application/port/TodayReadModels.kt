@@ -53,7 +53,6 @@ data class TodayBooking(
     val type: BookingType,
     val status: BookingStatus,
     val allowedMarks: Set<AttendanceMark>,
-    val undoAllowed: Boolean,
     val student: TodayStudent,
     val prepaymentStatus: PrepaymentStatus?,
     val pieces: List<TodayPiece>,

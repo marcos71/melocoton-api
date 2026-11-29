@@ -22,7 +22,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
- * Recording and undoing attendance end to end against the test database (CU-18, RF-41, RF-49, CP-12, DI-49).
+ * Recording attendance end to end against the test database (CU-18, RF-41, RF-49, CP-12, DI-49).
  * The clock is fixed at Thursday 2026-11-19, 12:00 in Buenos Aires, so the lesson of "today" is on a Thursday
  * slot: one at 12:05 has not started and one at 11:00 has. Each test is rolled back.
  */
@@ -72,12 +72,6 @@ class BookingEndpointTest(
 
     private fun record(bookingId: Any, mark: String, role: Role = Role.LEAD_TEACHER) =
         recordAs(bookingId, tokenOf(userOf(role), role), """{"status":"$mark"}""")
-
-    private fun undo(bookingId: Any, token: String?) = mvc.post("/api/v1/bookings/$bookingId/undo-attendance") {
-        token?.let { header(HttpHeaders.AUTHORIZATION, "Bearer $it") }
-    }
-
-    private fun undo(bookingId: Any, role: Role = Role.LEAD_TEACHER) = undo(bookingId, tokenOf(userOf(role), role))
 
     private fun ResultActionsDsl.isError(status: Int, code: String) = andExpect {
         status { isEqualTo(status) }
@@ -194,58 +188,80 @@ class BookingEndpointTest(
             .isError(400, "validation_error")
     }
 
-    // ---- undoing ----
+    // ---- late attendance (DI-106) ----
+
+    private fun lateAs(bookingId: Any, token: String?, body: String = """{"status":"PRESENT"}""") =
+        mvc.post("/api/v1/bookings/$bookingId/late-attendance") {
+            token?.let { header(HttpHeaders.AUTHORIZATION, "Bearer $it") }
+            contentType = MediaType.APPLICATION_JSON
+            content = body
+        }
+
+    private fun late(bookingId: Any, mark: String, role: Role = Role.LEAD_TEACHER) =
+        lateAs(bookingId, tokenOf(userOf(role), role), """{"status":"$mark"}""")
+
+    private fun unrecorded(daysAgo: Long, status: String = "UNRECORDED") =
+        booking(startedSlot, status = status, date = today.minusDays(daysAgo))
 
     @Test
-    fun `DI49_undoPresentReturnsScheduled`() {
-        val bookingId = booking(startedSlot)
-        record(bookingId, "PRESENT").hasStatus("PRESENT")
+    fun `DI106_leadTeacherRecordsLate`() {
+        val bookingId = unrecorded(5)
 
-        undo(bookingId).hasStatus("SCHEDULED")
-
-        assertThat(statusOf(bookingId)).isEqualTo("SCHEDULED")
-        assertThat(recorderOf(bookingId)).isEqualTo(null to null)
-    }
-
-    @Test
-    fun `DI49_undoThenRecordAgain`() {
-        val bookingId = booking(startedSlot)
-        record(bookingId, "PRESENT").hasStatus("PRESENT")
-        undo(bookingId).hasStatus("SCHEDULED")
-        val teacher = userOf(Role.ASSISTANT_TEACHER)
-
-        recordAs(bookingId, tokenOf(teacher, Role.ASSISTANT_TEACHER), """{"status":"ABSENT"}""").hasStatus("ABSENT_RECOVERABLE")
-
-        assertThat(recorderOf(bookingId).first).isEqualTo(teacher)
-    }
-
-    @Test
-    fun `DI49_undoOtherDayIs409WindowClosed`() {
-        val bookingId = booking(startedSlot, status = "ABSENT_RECOVERABLE", date = today.minusDays(1))
-
-        undo(bookingId).isError(409, "attendance_window_closed")
-    }
-
-    @Test
-    fun `DI49_assistantTeacherCanUndo`() {
-        val bookingId = booking(startedSlot)
-        record(bookingId, "ABSENT").hasStatus("ABSENT_RECOVERABLE")
-
-        undo(bookingId, Role.ASSISTANT_TEACHER).hasStatus("SCHEDULED")
-    }
-
-    @Test
-    fun `DI49_studentGets403`() {
-        val bookingId = booking(startedSlot)
-        record(bookingId, "PRESENT").hasStatus("PRESENT")
-
-        undo(bookingId, Role.STUDENT).isError(403, "role_not_allowed")
+        late(bookingId, "PRESENT").hasStatus("PRESENT")
 
         assertThat(statusOf(bookingId)).isEqualTo("PRESENT")
     }
 
     @Test
-    fun `DI49_unknownBookingIs404`() {
-        undo(Long.MAX_VALUE).isError(404, "not_found")
+    fun `DI106_assistantTeacherRecordsLate`() {
+        val bookingId = unrecorded(5)
+        val teacher = userOf(Role.ASSISTANT_TEACHER)
+
+        lateAs(bookingId, tokenOf(teacher, Role.ASSISTANT_TEACHER), """{"status":"ABSENT"}""").hasStatus("ABSENT_RECOVERABLE")
+
+        assertThat(recorderOf(bookingId).first).isEqualTo(teacher)
+    }
+
+    @Test
+    fun `DI106_studentGets403`() {
+        val bookingId = unrecorded(5)
+
+        late(bookingId, "PRESENT", Role.STUDENT).isError(403, "role_not_allowed")
+
+        assertThat(statusOf(bookingId)).isEqualTo("UNRECORDED")
+    }
+
+    @Test
+    fun `DI106_lateAttendanceValidation`() {
+        val bookingId = unrecorded(5)
+        val token = tokenOf(userOf(Role.LEAD_TEACHER), Role.LEAD_TEACHER)
+
+        lateAs(bookingId, token, body = "{}").isError(400, "validation_error")
+        lateAs(bookingId, token, body = """{"status":"LATE"}""").isError(400, "validation_error")
+    }
+
+    @Test
+    fun `DI106_unknownBookingGets404`() {
+        late(Long.MAX_VALUE, "PRESENT").isError(404, "not_found")
+    }
+
+    @Test
+    fun `DI106_outsideWindowGets409`() {
+        val bookingId = unrecorded(31)
+
+        late(bookingId, "PRESENT").andExpect {
+            status { isConflict() }
+            jsonPath("$.error.code") { value("late_attendance_window_closed") }
+            jsonPath("$.error.message") { value("Pasaron más de 30 días desde la clase: ya no se puede cargar la asistencia.") }
+        }
+    }
+
+    @Test
+    fun `DI106_alreadyMarkedGets409`() {
+        val bookingId = unrecorded(5, status = "PRESENT")
+
+        late(bookingId, "ABSENT").isError(409, "status_conflict")
+
+        assertThat(statusOf(bookingId)).isEqualTo("PRESENT")
     }
 }

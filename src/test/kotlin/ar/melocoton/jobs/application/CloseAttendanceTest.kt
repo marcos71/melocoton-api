@@ -1,6 +1,8 @@
 package ar.melocoton.jobs.application
 
+import ar.melocoton.bookings.application.RecordLateAttendance
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.domain.AttendanceMark
 import ar.melocoton.schema.SchemaFixtures
 import ar.melocoton.shared.domain.WorkshopTime
 import org.assertj.core.api.Assertions.assertThat
@@ -84,6 +86,21 @@ class CloseAttendanceTest(
 
         assertThat(result.affected).isEqualTo(1)
         assertThat(statuses(yesterday, scheduledToday)).containsExactly("UNRECORDED", "SCHEDULED")
+    }
+
+    @Test
+    fun `DI106_jobDoesNotOverwriteLateMark`() {
+        val bookingId = booking(today)
+        val teacher = fixtures.user("LEAD_TEACHER")
+        val lateClock = clockAt(LocalTime.of(23, 59, 30))
+        RecordLateAttendance(bookings, lateClock).record(bookingId, AttendanceMark.PRESENT, teacher)
+
+        val result = CloseAttendance(bookings, lateClock).close()
+
+        assertThat(result.affected).isZero()
+        assertThat(statuses(bookingId)).containsExactly("PRESENT")
+        assertThat(jdbc.queryForObject("SELECT attendance_recorded_by FROM booking WHERE id = ?", Long::class.java, bookingId))
+            .isEqualTo(teacher)
     }
 
     @Test

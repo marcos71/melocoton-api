@@ -1,6 +1,8 @@
 package ar.melocoton.bookings.application
 
+import ar.melocoton.bookings.application.port.BookingRepository
 import ar.melocoton.bookings.application.port.PendingItemsQueries
+import ar.melocoton.bookings.domain.AttendanceMark
 import ar.melocoton.schema.SchemaFixtures
 import ar.melocoton.shared.domain.WorkshopTime
 import org.assertj.core.api.Assertions.assertThat
@@ -22,15 +24,18 @@ import java.time.ZoneOffset
 @Transactional
 class ListPendingItemsTest(
     @Autowired private val queries: PendingItemsQueries,
+    @Autowired private val bookings: BookingRepository,
     @Autowired private val jdbc: JdbcTemplate,
 ) {
     private val fixtures = SchemaFixtures(jdbc)
     private val today = LocalDate.of(2009, 6, 15)
 
-    private fun useCaseAt(time: String): ListPendingItems {
+    private fun useCaseClockAt(time: String): Clock {
         val instant = LocalDateTime.parse("${today}T$time").atZone(WorkshopTime.ZONE).toInstant()
-        return ListPendingItems(queries, Clock.fixed(instant, ZoneOffset.UTC))
+        return Clock.fixed(instant, ZoneOffset.UTC)
     }
+
+    private fun useCaseAt(time: String) = ListPendingItems(queries, useCaseClockAt(time))
 
     private fun slot(start: String = "18:00", end: String = "20:00"): Long = jdbc.queryForObject(
         "INSERT INTO slot (day_of_week, start_time, end_time) VALUES (2, ?::time, ?::time) RETURNING id",
@@ -88,6 +93,22 @@ class ListPendingItemsTest(
 
         assertThat(bookingIds("23:58")).isEmpty()
         assertThat(bookingIds("23:59")).containsExactly(todays)
+    }
+
+    @Test
+    fun `DI106_leavesPendingItems`() {
+        val slotId = slot()
+        val marked = book(slotId, today.minusDays(1), "UNRECORDED")
+        val other = book(slotId, today.minusDays(2), "UNRECORDED")
+        val before = useCaseAt("12:00").list()
+        assertThat(before.unrecordedBookings.map { it.bookingId }).containsExactly(marked, other)
+        assertThat(before.total).isEqualTo(2)
+
+        RecordLateAttendance(bookings, useCaseClockAt("12:00")).record(marked, AttendanceMark.PRESENT, fixtures.user("LEAD_TEACHER"))
+
+        val after = useCaseAt("12:00").list()
+        assertThat(after.unrecordedBookings.map { it.bookingId }).containsExactly(other)
+        assertThat(after.total).isEqualTo(1)
     }
 
     @Test

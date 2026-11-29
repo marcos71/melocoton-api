@@ -65,23 +65,18 @@ class Booking(
     }
 
     /**
-     * Returns the booking to scheduled, as if it had never been marked (DI-99). Same window and blocks as a
-     * correction, but no start-time check. Undoing a scheduled booking changes nothing.
+     * A teacher records the attendance of an unrecorded booking afterwards (DI-106). One mark, final: there is
+     * no correction, because the same-day window is already closed. See [lateAttendanceViolation].
      *
-     * Undoing an Ausente takes the place back, so it follows the rule of [recordAttendance] (DI-98).
-     *
-     * @param occupancy occupied places of the lesson, read holding the slot lock (D-43)
-     * @return true when the booking changed and has to be saved
-     * @throws BusinessRuleViolation the window is closed, the status or type does not allow it, or the lesson is full
+     * @param now in the workshop's time zone
+     * @param recordedAt the same moment, to store in UTC
+     * @throws BusinessRuleViolation the lesson is too old, the booking is not unrecorded, or it is a make-up
      */
-    fun undoAttendance(occupancy: Int, capacity: Int, now: LocalDateTime): Boolean {
-        attendanceUndoViolation(type, status, lessonDate, now)?.let { throw it }
-        if (status == BookingStatus.SCHEDULED) return false
-        if (!status.occupiesCapacity) requirePlaceUnlessFixed(capacity, occupancy)
-        status = BookingStatus.SCHEDULED
-        attendanceRecordedBy = null
-        attendanceRecordedAt = null
-        return true
+    fun recordLateAttendance(mark: AttendanceMark, recordedBy: Long, now: LocalDateTime, recordedAt: Instant) {
+        lateAttendanceViolation(type, status, lessonDate, now)?.let { throw it }
+        status = attendanceResult(type, mark)
+        attendanceRecordedBy = recordedBy
+        attendanceRecordedAt = recordedAt
     }
 
     private fun requirePlaceUnlessFixed(capacity: Int, occupancy: Int) {

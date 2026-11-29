@@ -34,9 +34,6 @@ class AttendanceTest {
         recordedBy: Long = 7,
     ) = recordAttendance(mark, start, occupancy, capacity, recordedBy, now, at)
 
-    private fun Booking.undo(now: LocalDateTime = on("18:30"), occupancy: Int = 3) =
-        undoAttendance(occupancy, capacity, now)
-
     // ---- recording ----
 
     @Test
@@ -119,6 +116,7 @@ class AttendanceTest {
         assertThatThrownBy { booking.record(AttendanceMark.ABSENT) }
             .isInstanceOfSatisfying(AttendanceCorrectionBlocked::class.java) {
                 assertThat(it.code).isEqualTo("attendance_correction_blocked")
+                assertThat(it.message).isEqualTo("La asistencia a una recuperación no se puede corregir.")
             }
     }
 
@@ -225,108 +223,145 @@ class AttendanceTest {
         assertThat(unrecordedLookbackStart(lessonDate)).isEqualTo(LocalDate.of(2026, 10, 20))
     }
 
-    // ---- undo ----
+    // ---- late attendance (DI-106) ----
+
+    private fun lateBooking(
+        daysAgo: Long,
+        today: LocalDate = lessonDate,
+        type: BookingType = BookingType.FIXED,
+        status: BookingStatus = BookingStatus.UNRECORDED,
+    ) = Booking(10, 5, 1, today.minusDays(daysAgo), type, status, null)
+
+    private fun Booking.recordLate(mark: AttendanceMark, now: LocalDateTime = on("12:00"), recordedBy: Long = 7) =
+        recordLateAttendance(mark, recordedBy, now, at)
 
     @Test
-    fun `DI49_undoPresentReturnsToScheduledAndClearsRecorder`() {
-        val booking = booking(status = BookingStatus.PRESENT, recordedBy = 7, recordedAt = at)
+    fun `DI106_lateMarkWithinWindow`() {
+        val present = lateBooking(10)
+        present.recordLate(AttendanceMark.PRESENT)
+        assertThat(present.status).isEqualTo(BookingStatus.PRESENT)
+        assertThat(present.attendanceRecordedBy).isEqualTo(7)
+        assertThat(present.attendanceRecordedAt).isEqualTo(at)
 
-        assertThat(booking.undo()).isTrue()
+        val absentFixed = lateBooking(10)
+        absentFixed.recordLate(AttendanceMark.ABSENT)
+        assertThat(absentFixed.status).isEqualTo(BookingStatus.ABSENT_RECOVERABLE)
 
-        assertThat(booking.status).isEqualTo(BookingStatus.SCHEDULED)
-        assertThat(booking.attendanceRecordedBy).isNull()
-        assertThat(booking.attendanceRecordedAt).isNull()
+        val absentDropIn = lateBooking(10, type = BookingType.DROP_IN)
+        absentDropIn.recordLate(AttendanceMark.ABSENT)
+        assertThat(absentDropIn.status).isEqualTo(BookingStatus.ABSENT)
     }
 
     @Test
-    fun `DI49_undoAbsentRecoverableOnFixedReturnsToScheduled`() {
-        val booking = booking(status = BookingStatus.ABSENT_RECOVERABLE, recordedBy = 7, recordedAt = at)
+    fun `DI106_scheduledAfterCloseIsLateMarkable`() {
+        val yesterday = lateBooking(1, status = BookingStatus.SCHEDULED)
+        assertThatCode { yesterday.recordLate(AttendanceMark.PRESENT) }.doesNotThrowAnyException()
 
-        booking.undo()
+        val todayAfterClose = lateBooking(0, status = BookingStatus.SCHEDULED)
+        assertThatCode { todayAfterClose.recordLate(AttendanceMark.PRESENT, on("23:59")) }.doesNotThrowAnyException()
 
-        assertThat(booking.status).isEqualTo(BookingStatus.SCHEDULED)
+        val todayBeforeClose = lateBooking(0, status = BookingStatus.SCHEDULED)
+        assertThatThrownBy { todayBeforeClose.recordLate(AttendanceMark.PRESENT, LocalDateTime.of(lessonDate, LocalTime.of(23, 58, 59))) }
+            .isInstanceOfSatisfying(BookingStatusConflict::class.java) {
+                assertThat(it.code).isEqualTo("status_conflict")
+            }
     }
 
     @Test
-    fun `DI49_undoAbsentOnDropInReturnsToScheduled`() {
-        val booking = booking(type = BookingType.DROP_IN, status = BookingStatus.ABSENT, recordedBy = 7, recordedAt = at)
+    fun `DI106_windowBoundary`() {
+        assertThatCode { lateBooking(30).recordLate(AttendanceMark.PRESENT) }.doesNotThrowAnyException()
+        assertThatThrownBy { lateBooking(31).recordLate(AttendanceMark.PRESENT) }
+            .isInstanceOfSatisfying(LateAttendanceWindowClosed::class.java) {
+                assertThat(it.code).isEqualTo("late_attendance_window_closed")
+            }
 
-        booking.undo()
-
-        assertThat(booking.status).isEqualTo(BookingStatus.SCHEDULED)
+        // Just after midnight "today" is already the workshop's new date, so the window moved by one day.
+        val justAfterMidnight = LocalDateTime.of(lessonDate, LocalTime.of(0, 0, 30))
+        assertThatCode { lateBooking(30).recordLate(AttendanceMark.PRESENT, justAfterMidnight) }.doesNotThrowAnyException()
+        assertThatThrownBy { lateBooking(31).recordLate(AttendanceMark.PRESENT, justAfterMidnight) }
+            .isInstanceOf(LateAttendanceWindowClosed::class.java)
     }
 
     @Test
-    fun `DI49_undoBeforeStartIsAllowed`() {
-        val booking = booking()
-        booking.record(AttendanceMark.ABSENT, on("10:00"))
+    fun `DI106_outsideWindowRejected`() {
+        val cancelled = lateBooking(40, status = BookingStatus.CANCELLED)
 
-        booking.undo(on("10:05"))
-
-        assertThat(booking.status).isEqualTo(BookingStatus.SCHEDULED)
+        assertThatThrownBy { cancelled.recordLate(AttendanceMark.PRESENT) }
+            .isInstanceOf(LateAttendanceWindowClosed::class.java)
     }
 
     @Test
-    fun `DI49_undoOtherDayIsWindowClosed`() {
-        listOf(lessonDate.minusDays(1), lessonDate.plusDays(1)).forEach { today ->
-            val booking = booking(status = BookingStatus.PRESENT, recordedBy = 7, recordedAt = at)
-            assertThatThrownBy { booking.undo(on("12:00", today)) }.isInstanceOf(AttendanceWindowClosed::class.java)
+    fun `DI106_makeupRejected`() {
+        val makeup = lateBooking(5, type = BookingType.MAKEUP)
+
+        assertThatThrownBy { makeup.recordLate(AttendanceMark.PRESENT) }
+            .isInstanceOfSatisfying(AttendanceCorrectionBlocked::class.java) {
+                assertThat(it.code).isEqualTo("attendance_correction_blocked")
+                assertThat(it.message).isEqualTo("Por ahora no se puede cargar tarde la asistencia de una recuperación.")
+            }
+    }
+
+    @Test
+    fun `DI106_secondLateMarkRejected`() {
+        listOf(
+            BookingStatus.PRESENT,
+            BookingStatus.ABSENT,
+            BookingStatus.ABSENT_RECOVERABLE,
+            BookingStatus.CANCELLED,
+        ).forEach { status ->
+            val booking = lateBooking(5, status = status)
+
+            assertThatThrownBy { booking.recordLate(AttendanceMark.PRESENT) }
+                .isInstanceOf(BookingStatusConflict::class.java)
+            assertThat(booking.status).isEqualTo(status)
+            assertThat(booking.attendanceRecordedBy).isNull()
+        }
+    }
+
+    private fun assertStatusConflict(booking: Booking, now: LocalDateTime, expectedMessage: String) {
+        assertThatThrownBy { booking.recordLate(AttendanceMark.PRESENT, now) }
+            .isInstanceOfSatisfying(BookingStatusConflict::class.java) {
+                assertThat(it.code).isEqualTo("status_conflict")
+                assertThat(it.message).isEqualTo(expectedMessage)
+            }
+    }
+
+    @Test
+    fun `DI109_cancelledBookingGetsCancelledMessage`() {
+        assertStatusConflict(
+            lateBooking(5, status = BookingStatus.CANCELLED),
+            on("12:00"),
+            "Esta reserva está cancelada: no hay asistencia para cargar.",
+        )
+    }
+
+    @Test
+    fun `DI109_dayNotClosedGetsNotClosedMessage`() {
+        val notClosedMessage = "Esta clase todavía no cerró: hasta las 23:59 de su día, la asistencia se carga desde Hoy."
+
+        assertStatusConflict(lateBooking(0, status = BookingStatus.SCHEDULED), on("12:00"), notClosedMessage)
+        assertStatusConflict(lateBooking(-3, status = BookingStatus.SCHEDULED), on("12:00"), notClosedMessage)
+    }
+
+    @Test
+    fun `DI109_alreadyMarkedGetsOtherTeacherMessage`() {
+        val alreadyMarked = "Esta reserva ya no está sin registrar: puede que otra docente ya haya cargado la asistencia."
+
+        listOf(BookingStatus.PRESENT, BookingStatus.ABSENT, BookingStatus.ABSENT_RECOVERABLE).forEach { status ->
+            assertStatusConflict(lateBooking(5, status = status), on("12:00"), alreadyMarked)
         }
     }
 
     @Test
-    fun `DI49_undoAt2359IsWindowClosed`() {
-        val ok = booking(status = BookingStatus.PRESENT, recordedBy = 7, recordedAt = at)
-        assertThatCode { ok.undo(LocalDateTime.of(lessonDate, LocalTime.of(23, 58, 59))) }.doesNotThrowAnyException()
+    fun `DI106_lateMarkIsFinal`() {
+        listOf(LocalDateTime.of(lessonDate, LocalTime.of(23, 59, 30)), LocalDateTime.of(lessonDate.plusDays(1), LocalTime.of(10, 0)))
+            .forEach { now ->
+                val booking = booking()
+                booking.recordLate(AttendanceMark.PRESENT, now)
 
-        val late = booking(status = BookingStatus.PRESENT, recordedBy = 7, recordedAt = at)
-        assertThatThrownBy { late.undo(LocalDateTime.of(lessonDate, LocalTime.of(23, 59))) }
-            .isInstanceOf(AttendanceWindowClosed::class.java)
-    }
-
-    @Test
-    fun `DI49_undoMakeupIsCorrectionBlocked`() {
-        val booking = booking(type = BookingType.MAKEUP, status = BookingStatus.PRESENT, recordedBy = 7, recordedAt = at)
-
-        assertThatThrownBy { booking.undo() }.isInstanceOf(AttendanceCorrectionBlocked::class.java)
-    }
-
-    @Test
-    fun `DI49_undoCancelledOrUnrecordedIsStatusConflict`() {
-        listOf(BookingStatus.CANCELLED, BookingStatus.UNRECORDED).forEach { status ->
-            assertThatThrownBy { booking(status = status).undo() }.isInstanceOf(BookingStatusConflict::class.java)
-        }
-    }
-
-    @Test
-    fun `DI49_undoScheduledIsNoOp`() {
-        assertThat(booking().undo()).isFalse()
-    }
-
-    @Test
-    fun `DI49_undoDropInAbsentInFullLessonIsCapacityFull`() {
-        val booking = booking(type = BookingType.DROP_IN, status = BookingStatus.ABSENT, recordedBy = 7, recordedAt = at)
-
-        assertThatThrownBy { booking.undo(occupancy = capacity) }.isInstanceOf(CapacityFull::class.java)
-        assertThat(booking.status).isEqualTo(BookingStatus.ABSENT)
-    }
-
-    @Test
-    fun `DI49_undoFixedAbsentMayExceedCapacity`() {
-        val booking = booking(status = BookingStatus.ABSENT_RECOVERABLE, recordedBy = 7, recordedAt = at)
-
-        booking.undo(occupancy = capacity)
-
-        assertThat(booking.status).isEqualTo(BookingStatus.SCHEDULED)
-    }
-
-    @Test
-    fun `DI49_undoAllowed_falseForScheduledAndClosedWindow_trueForMarked`() {
-        val type = BookingType.FIXED
-        assertThat(attendanceUndoAllowed(type, BookingStatus.SCHEDULED, lessonDate, on("18:30"))).isFalse()
-        assertThat(attendanceUndoAllowed(type, BookingStatus.PRESENT, lessonDate, on("18:30"))).isTrue()
-        assertThat(attendanceUndoAllowed(type, BookingStatus.ABSENT_RECOVERABLE, lessonDate, on("18:30"))).isTrue()
-        assertThat(attendanceUndoAllowed(type, BookingStatus.PRESENT, lessonDate, on("23:59"))).isFalse()
-        assertThat(attendanceUndoAllowed(BookingType.MAKEUP, BookingStatus.PRESENT, lessonDate, on("18:30"))).isFalse()
+                val marks = allowedAttendanceMarks(booking.type, booking.status, booking.lessonDate, start, now)
+                assertThat(marks).isEmpty()
+                assertThatThrownBy { booking.record(AttendanceMark.ABSENT, now) }.isInstanceOf(AttendanceWindowClosed::class.java)
+            }
     }
 }

@@ -1,7 +1,7 @@
 package ar.melocoton.bookings.infrastructure.web
 
 import ar.melocoton.bookings.application.RecordAttendance
-import ar.melocoton.bookings.application.UndoAttendance
+import ar.melocoton.bookings.application.RecordLateAttendance
 import ar.melocoton.shared.domain.SessionUser
 import ar.melocoton.shared.infrastructure.web.ErrorResponse
 import io.swagger.v3.oas.annotations.Operation
@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController
 @SecurityRequirement(name = "bearerAuth")
 class BookingController(
     private val recordAttendance: RecordAttendance,
-    private val undoAttendance: UndoAttendance,
+    private val recordLateAttendance: RecordLateAttendance,
 ) {
 
     @PostMapping("/{id}/record-attendance")
@@ -72,18 +72,24 @@ class BookingController(
         @RequestBody request: RecordAttendanceRequest,
     ): AttendanceResponse = recordAttendance.record(id, request.status, actorId = user.userId).toAttendanceResponse()
 
-    @PostMapping("/{id}/undo-attendance")
+    @PostMapping("/{id}/late-attendance")
     @Operation(
-        operationId = "undoAttendance",
-        summary = "Return a marked booking to scheduled (CU-18 3b, DI-49, DI-99)",
-        description = "Same window and blocks as a correction, with no start-time check. The recorder is cleared. " +
-            "Undoing a booking that is already scheduled changes nothing.",
+        operationId = "recordLateAttendance",
+        summary = "Record the attendance of an unrecorded booking afterwards (DI-106)",
+        description = "Only for a booking that is unrecorded (persisted, or after 23:59 of its day, DI-97) with a " +
+            "lesson in the last 30 days. One mark, final: it cannot be corrected. Ausente on a fixed " +
+            "booking leaves it recoverable, as on the day of the lesson.",
     )
     @ApiResponses(
-        ApiResponse(responseCode = "200", description = "The booking, scheduled again"),
+        ApiResponse(responseCode = "200", description = "The booking with its new status"),
+        ApiResponse(
+            responseCode = "400",
+            description = "validation_error: status is missing or is not PRESENT or ABSENT",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
         ApiResponse(
             responseCode = "403",
-            description = "role_not_allowed: students cannot undo attendance",
+            description = "role_not_allowed: students cannot record attendance",
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],
         ),
         ApiResponse(
@@ -93,12 +99,15 @@ class BookingController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "attendance_window_closed: not the day of the lesson, or after 23:59. " +
-                "attendance_correction_blocked: the attendance of a make-up cannot be corrected. " +
-                "status_conflict: the booking is cancelled or unrecorded. " +
-                "capacity_full: undoing a drop-in's Ausente in a full lesson",
+            description = "late_attendance_window_closed: the lesson is older than 30 days. " +
+                "status_conflict: the booking is not unrecorded (already marked, cancelled, or its day has not closed yet). " +
+                "attendance_correction_blocked: make-up bookings, not supported yet",
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],
         ),
     )
-    fun undoAttendance(@PathVariable id: Long): AttendanceResponse = undoAttendance.undo(id).toAttendanceResponse()
+    fun recordLateAttendance(
+        @AuthenticationPrincipal user: SessionUser,
+        @PathVariable id: Long,
+        @RequestBody request: RecordAttendanceRequest,
+    ): AttendanceResponse = recordLateAttendance.record(id, request.status, actorId = user.userId).toAttendanceResponse()
 }

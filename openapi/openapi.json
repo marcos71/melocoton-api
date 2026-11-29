@@ -403,6 +403,98 @@
         "tags" : [ "Auth" ]
       }
     },
+    "/api/v1/bookings/{id}/late-attendance" : {
+      "post" : {
+        "description" : "Only for a booking that is unrecorded (persisted, or after 23:59 of its day, DI-97) with a lesson in the last 30 days. One mark, final: it cannot be corrected. Ausente on a fixed booking leaves it recoverable, as on the day of the lesson.",
+        "operationId" : "recordLateAttendance",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RecordAttendanceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AttendanceResponse"
+                }
+              }
+            },
+            "description" : "The booking with its new status"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: status is missing or is not PRESENT or ABSENT"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: students cannot record attendance"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the booking does not exist"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "late_attendance_window_closed: the lesson is older than 30 days. status_conflict: the booking is not unrecorded (already marked, cancelled, or its day has not closed yet). attendance_correction_blocked: make-up bookings, not supported yet"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Record the attendance of an unrecorded booking afterwards (DI-106)",
+        "tags" : [ "Bookings" ]
+      }
+    },
     "/api/v1/bookings/{id}/record-attendance" : {
       "post" : {
         "description" : "Only on the day of the lesson, until 23:59. Presente only once the lesson has started. Ausente on a fixed booking leaves it recoverable; on a drop-in or make-up it is final. Sending the mark the booking already has changes nothing.",
@@ -492,78 +584,6 @@
           "bearerAuth" : [ ]
         } ],
         "summary" : "Mark or correct the attendance of a booking (CU-18, RF-49, D-02, D-12, D-15)",
-        "tags" : [ "Bookings" ]
-      }
-    },
-    "/api/v1/bookings/{id}/undo-attendance" : {
-      "post" : {
-        "description" : "Same window and blocks as a correction, with no start-time check. The recorder is cleared. Undoing a booking that is already scheduled changes nothing.",
-        "operationId" : "undoAttendance",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "type" : "integer",
-            "format" : "int64"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/AttendanceResponse"
-                }
-              }
-            },
-            "description" : "The booking, scheduled again"
-          },
-          "403" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description" : "role_not_allowed: students cannot undo attendance"
-          },
-          "404" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description" : "not_found: the booking does not exist"
-          },
-          "409" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description" : "attendance_window_closed: not the day of the lesson, or after 23:59. attendance_correction_blocked: the attendance of a make-up cannot be corrected. status_conflict: the booking is cancelled or unrecorded. capacity_full: undoing a drop-in's Ausente in a full lesson"
-          },
-          "429" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
-          }
-        },
-        "security" : [ {
-          "bearerAuth" : [ ]
-        } ],
-        "summary" : "Return a marked booking to scheduled (CU-18 3b, DI-49, DI-99)",
         "tags" : [ "Bookings" ]
       }
     },
@@ -3634,13 +3654,9 @@
           "type" : {
             "type" : "string",
             "enum" : [ "FIXED", "DROP_IN", "MAKEUP" ]
-          },
-          "undoAllowed" : {
-            "type" : "boolean",
-            "description" : "A recorded attendance can be undone (DI-99)"
           }
         },
-        "required" : [ "allowedMarks", "id", "pieces", "status", "student", "type", "undoAllowed" ]
+        "required" : [ "allowedMarks", "id", "pieces", "status", "student", "type" ]
       },
       "TodayLessonResponse" : {
         "type" : "object",

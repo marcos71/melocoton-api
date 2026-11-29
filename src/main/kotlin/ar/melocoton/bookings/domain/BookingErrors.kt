@@ -39,9 +39,11 @@ class BookingNotFound : BusinessRuleViolation(
 )
 
 /** The booking is not in a state that allows the operation (only a scheduled one can be cancelled). */
-class BookingStatusConflict : BusinessRuleViolation(
+class BookingStatusConflict(
+    message: String = "La reserva ya no está programada, así que no se puede cancelar.",
+) : BusinessRuleViolation(
     code = "status_conflict",
-    message = "La reserva ya no está programada, así que no se puede cancelar.",
+    message = message,
     kind = BusinessErrorKind.CONFLICT,
 )
 
@@ -66,9 +68,18 @@ class AttendanceWindowClosed : BusinessRuleViolation(
     kind = BusinessErrorKind.CONFLICT,
 )
 
-/** The attendance of a make-up cannot be corrected or undone once recorded (D-16). */
-class AttendanceCorrectionBlocked : BusinessRuleViolation(
+/** The lesson is older than the late-attendance window, so its attendance can no longer be recorded (DI-106, DI-95). */
+class LateAttendanceWindowClosed : BusinessRuleViolation(
+    code = "late_attendance_window_closed",
+    message = "Pasaron más de 30 días desde la clase: ya no se puede cargar la asistencia.",
+    kind = BusinessErrorKind.CONFLICT,
+)
+
+/** A make-up's attendance cannot be corrected once recorded (D-16), nor recorded late yet (DI-106, until iteration 6). */
+class AttendanceCorrectionBlocked(
+    message: String = "La asistencia a una recuperación no se puede corregir.",
+) : BusinessRuleViolation(
     code = "attendance_correction_blocked",
-    message = "La asistencia a una recuperación no se puede corregir.",
+    message = message,
     kind = BusinessErrorKind.CONFLICT,
 )

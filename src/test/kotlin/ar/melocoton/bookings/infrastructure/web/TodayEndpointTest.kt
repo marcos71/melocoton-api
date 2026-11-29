@@ -86,7 +86,6 @@ class TodayEndpointTest(
         assertThat(booking["type"].asString()).isEqualTo("FIXED")
         assertThat(booking["status"].asString()).isEqualTo("SCHEDULED")
         assertThat(booking["allowedMarks"].values().map { it.asString() }).containsExactlyInAnyOrder("PRESENT", "ABSENT")
-        assertThat(booking["undoAllowed"].asBoolean()).isFalse()
         assertThat(booking["prepaymentStatus"].isNull).isTrue()
         assertThat(booking["pieces"][0]["name"].asString()).isEqualTo("Cuenco")
         assertThat(booking["pieces"][0]["pendingAction"].asString()).isEqualTo("BISQUE_FIRING")
@@ -106,7 +105,7 @@ class TodayEndpointTest(
             "expectedCount", "pendingAttendanceCount", "bookings",
         )
         assertThat(booking.propertyNames()).containsExactlyInAnyOrder(
-            "id", "type", "status", "allowedMarks", "undoAllowed", "student", "prepaymentStatus", "pieces",
+            "id", "type", "status", "allowedMarks", "student", "prepaymentStatus", "pieces",
         )
         assertThat(booking["student"].propertyNames()).containsExactlyInAnyOrder("id", "name", "phone")
         assertThat(booking["student"]["phone"].asString()).isEqualTo("1100000000")
