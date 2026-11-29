@@ -4,6 +4,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.temporal.TemporalAdjusters
 
 /** A lesson (a slot on a date) with its free capacity, as the booking screens need it (DI-56). Derived: it has no table. */
 data class Lesson(
@@ -84,3 +85,14 @@ fun lessonsOfSlot(
 ): List<Lesson> = lessonDatesInRange(dayOfWeek, from, to).map {
     lessonOf(slotId, dayOfWeek, startTime, endTime, capacity, it, occupancyByDate[it] ?: 0, now)
 }
+
+/** The weekly schedule of a slot, as the bookings domain needs it (it must not use the slots domain, DI-21). */
+data class SlotSchedule(val slotId: Long, val dayOfWeek: DayOfWeek, val startTime: LocalTime, val endTime: LocalTime)
+
+/** A lesson that has not happened yet, shown when there is none today (RF-43). */
+data class NextLesson(val slotId: Long, val lessonDate: LocalDate, val startTime: LocalTime, val endTime: LocalTime)
+
+/** The earliest lesson after [date] (by date, start time, then slot id), or null when there are no schedules (RF-43). */
+fun nextLessonAfter(schedules: Collection<SlotSchedule>, date: LocalDate): NextLesson? = schedules
+    .map { NextLesson(it.slotId, date.with(TemporalAdjusters.next(it.dayOfWeek)), it.startTime, it.endTime) }
+    .minWithOrNull(compareBy({ it.lessonDate }, { it.startTime }, { it.slotId }))

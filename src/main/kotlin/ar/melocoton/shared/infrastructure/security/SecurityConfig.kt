@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.annotation.Order
 import org.springframework.http.HttpMethod
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.invoke
@@ -29,12 +30,15 @@ import java.time.Clock
  * must come before the general session rule for the whole API. A valid session with the wrong role gets 403
  * `role_not_allowed` from [SecurityErrorResponses]. Request limits (RNF-25, DI-36) are two more
  * filters in this chain: [LoginRateLimitFilter] and [UserRateLimitFilter].
+ *
+ * `/api/v1/jobs` is not handled here: [ServiceTokenSecurityConfig] has its own chain, tried first.
  */
 @Configuration
 @EnableConfigurationProperties(RateLimitProperties::class)
 class SecurityConfig {
 
     @Bean
+    @Order(2)
     fun securityFilterChain(
         http: HttpSecurity,
         sessions: SessionUserLookup,
@@ -65,6 +69,13 @@ class SecurityConfig {
                 authorize("/api/v1/students/**", hasRole("LEAD_TEACHER"))
                 // The teachers' pieces: the lead and the assistant teacher (DI-75). ** also matches the bare path.
                 authorize("/api/v1/pieces/**", hasAnyRole("LEAD_TEACHER", "ASSISTANT_TEACHER"))
+                // The teachers' day: Hoy, Pendientes and attendance, for the lead and the assistant teacher
+                // (RF-41, RF-62). Any other path under bookings is the lead teacher's, closed by default.
+                authorize("/api/v1/today", hasAnyRole("LEAD_TEACHER", "ASSISTANT_TEACHER"))
+                authorize("/api/v1/pending-items", hasAnyRole("LEAD_TEACHER", "ASSISTANT_TEACHER"))
+                authorize(HttpMethod.POST, "/api/v1/bookings/*/record-attendance", hasAnyRole("LEAD_TEACHER", "ASSISTANT_TEACHER"))
+                authorize(HttpMethod.POST, "/api/v1/bookings/*/undo-attendance", hasAnyRole("LEAD_TEACHER", "ASSISTANT_TEACHER"))
+                authorize("/api/v1/bookings/**", hasRole("LEAD_TEACHER"))
                 authorize("/api/**", authenticated)
                 // Outside the API: Swagger UI, the OpenAPI document and Spring's error page.
                 authorize(anyRequest, permitAll)

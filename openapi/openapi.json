@@ -403,6 +403,170 @@
         "tags" : [ "Auth" ]
       }
     },
+    "/api/v1/bookings/{id}/record-attendance" : {
+      "post" : {
+        "description" : "Only on the day of the lesson, until 23:59. Presente only once the lesson has started. Ausente on a fixed booking leaves it recoverable; on a drop-in or make-up it is final. Sending the mark the booking already has changes nothing.",
+        "operationId" : "recordAttendance",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RecordAttendanceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AttendanceResponse"
+                }
+              }
+            },
+            "description" : "The booking with its new status"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: status is missing or is not PRESENT or ABSENT"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: students cannot record attendance"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the booking does not exist"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "attendance_not_started: Presente before the lesson starts. attendance_window_closed: not the day of the lesson, or after 23:59. attendance_correction_blocked: the attendance of a make-up cannot be corrected. status_conflict: the booking is cancelled or unrecorded. capacity_full: correcting a drop-in to Presente in a full lesson"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Mark or correct the attendance of a booking (CU-18, RF-49, D-02, D-12, D-15)",
+        "tags" : [ "Bookings" ]
+      }
+    },
+    "/api/v1/bookings/{id}/undo-attendance" : {
+      "post" : {
+        "description" : "Same window and blocks as a correction, with no start-time check. The recorder is cleared. Undoing a booking that is already scheduled changes nothing.",
+        "operationId" : "undoAttendance",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AttendanceResponse"
+                }
+              }
+            },
+            "description" : "The booking, scheduled again"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: students cannot undo attendance"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the booking does not exist"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "attendance_window_closed: not the day of the lesson, or after 23:59. attendance_correction_blocked: the attendance of a make-up cannot be corrected. status_conflict: the booking is cancelled or unrecorded. capacity_full: undoing a drop-in's Ausente in a full lesson"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Return a marked booking to scheduled (CU-18 3b, DI-49, DI-99)",
+        "tags" : [ "Bookings" ]
+      }
+    },
     "/api/v1/health" : {
       "get" : {
         "operationId" : "health",
@@ -430,6 +594,49 @@
         },
         "summary" : "Whether the API and its database are working",
         "tags" : [ "Health" ]
+      }
+    },
+    "/api/v1/jobs/close-attendance" : {
+      "post" : {
+        "description" : "Every scheduled booking with a lesson date on or before the last closed day (today from 23:59, yesterday before) becomes unrecorded. Idempotent: a second run changes nothing.",
+        "operationId" : "closeAttendance",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobRunResponse"
+                }
+              }
+            },
+            "description" : "The run finished; affected is the number of bookings it closed"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_authenticated: the service token is missing or wrong"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "service_busy: the database was busy; the timer runs it again"
+          }
+        },
+        "security" : [ {
+          "serviceToken" : [ ]
+        } ],
+        "summary" : "Close the attendance of the lessons whose day is over (CU-18, RF-59, RN-21)",
+        "tags" : [ "Jobs" ]
       }
     },
     "/api/v1/lessons" : {
@@ -520,6 +727,49 @@
           "bearerAuth" : [ ]
         } ],
         "summary" : "Lessons between two dates with their free capacity (DI-56, CU-04)",
+        "tags" : [ "Bookings" ]
+      }
+    },
+    "/api/v1/pending-items" : {
+      "get" : {
+        "description" : "The lessons of the last 30 days whose attendance was never recorded, newest first, with the total for the Pendientes badge. Both teachers get the students' phone (D-29).",
+        "operationId" : "listPendingItems",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PendingItemsResponse"
+                }
+              }
+            },
+            "description" : "The pending items"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead and the assistant teacher"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Pending items: bookings without recorded attendance (DI-94, DI-95)",
         "tags" : [ "Bookings" ]
       }
     },
@@ -2198,6 +2448,49 @@
         "summary" : "Assign or replace a monthly student's fixed slot (RF-08, DI-27, DI-42, DI-43)",
         "tags" : [ "Bookings" ]
       }
+    },
+    "/api/v1/today" : {
+      "get" : {
+        "description" : "Every active slot of today's weekday with its bookings by student name, the attendance marks each one still allows and the students' active pieces. With no lesson today, nextLesson is the next one. Both teachers get the students' phone (D-29).",
+        "operationId" : "getToday",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TodayResponse"
+                }
+              }
+            },
+            "description" : "The Hoy screen"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead and the assistant teacher"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Today's lessons with their bookings and pieces (CU-05, RF-41, RF-42, RF-43)",
+        "tags" : [ "Bookings" ]
+      }
     }
   },
   "components" : {
@@ -2258,6 +2551,15 @@
           }
         },
         "required" : [ "active", "email", "id", "name", "phone" ]
+      },
+      "AttendanceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "booking" : {
+            "$ref" : "#/components/schemas/BookingResponse"
+          }
+        },
+        "required" : [ "booking" ]
       },
       "BookDropInClassRequest" : {
         "type" : "object",
@@ -2595,6 +2897,26 @@
         },
         "required" : [ "database", "status" ]
       },
+      "JobRunResponse" : {
+        "type" : "object",
+        "properties" : {
+          "affected" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "How many rows the run changed; 0 when there was nothing left to do"
+          },
+          "job" : {
+            "type" : "string",
+            "example" : "close-attendance"
+          },
+          "ranAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When the run happened, in UTC"
+          }
+        },
+        "required" : [ "affected", "job", "ranAt" ]
+      },
       "LessonResponse" : {
         "type" : "object",
         "properties" : {
@@ -2782,6 +3104,31 @@
         },
         "required" : [ "items" ]
       },
+      "NextLessonResponse" : {
+        "type" : "object",
+        "properties" : {
+          "endTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "20:00"
+          },
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date",
+            "example" : "2026-12-03"
+          },
+          "slotId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "startTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "18:00"
+          }
+        },
+        "required" : [ "endTime", "lessonDate", "slotId", "startTime" ]
+      },
       "OverbookedLessonResponse" : {
         "type" : "object",
         "properties" : {
@@ -2809,6 +3156,20 @@
           }
         },
         "required" : [ "email" ]
+      },
+      "PendingItemsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "total" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Sum of the counts of the groups present; the number of the Pendientes badge"
+          },
+          "unrecordedBookings" : {
+            "$ref" : "#/components/schemas/UnrecordedBookingsGroup"
+          }
+        },
+        "required" : [ "total", "unrecordedBookings" ]
       },
       "PieceConflictDetails" : {
         "properties" : {
@@ -2978,6 +3339,16 @@
         },
         "required" : [ "id", "name" ]
       },
+      "RecordAttendanceRequest" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PRESENT", "ABSENT" ]
+          }
+        },
+        "required" : [ "status" ]
+      },
       "SessionResponse" : {
         "type" : "object",
         "properties" : {
@@ -3118,6 +3489,22 @@
         },
         "required" : [ "active", "capacity", "dayOfWeek", "endTime", "id", "startTime" ]
       },
+      "StudentContactResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name", "phone" ]
+      },
       "StudentDirectoryEntryResponse" : {
         "type" : "object",
         "properties" : {
@@ -3209,6 +3596,161 @@
         },
         "required" : [ "active", "email", "enrollmentType", "id", "name", "phone", "upcomingLessons" ]
       },
+      "TodayBookingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "allowedMarks" : {
+            "type" : "array",
+            "description" : "The marks the teacher can still apply; empty when the window is closed (DI-70)",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "PRESENT", "ABSENT" ]
+            }
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "pieces" : {
+            "type" : "array",
+            "description" : "The student's pieces that are neither voided nor finished (DI-100), by id",
+            "items" : {
+              "$ref" : "#/components/schemas/TodayPieceResponse"
+            }
+          },
+          "prepaymentStatus" : {
+            "type" : [ "string", "null" ],
+            "description" : "Only for a drop-in class; null for any other type (RN-11)",
+            "enum" : [ "PREPAID", "NOT_PREPAID" ]
+          },
+          "status" : {
+            "type" : "string",
+            "description" : "Effective status: a scheduled booking after 23:59 reads as UNRECORDED (RN-21)",
+            "enum" : [ "SCHEDULED", "PRESENT", "ABSENT", "ABSENT_RECOVERABLE", "MADE_UP", "CANCELLED", "NOT_RECOVERABLE", "UNRECORDED" ]
+          },
+          "student" : {
+            "$ref" : "#/components/schemas/StudentContactResponse"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "FIXED", "DROP_IN", "MAKEUP" ]
+          },
+          "undoAllowed" : {
+            "type" : "boolean",
+            "description" : "A recorded attendance can be undone (DI-99)"
+          }
+        },
+        "required" : [ "allowedMarks", "id", "pieces", "status", "student", "type", "undoAllowed" ]
+      },
+      "TodayLessonResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bookings" : {
+            "type" : "array",
+            "description" : "By student name, an order that does not change when attendance is recorded (DI-92)",
+            "items" : {
+              "$ref" : "#/components/schemas/TodayBookingResponse"
+            }
+          },
+          "capacity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The slot's maximum capacity"
+          },
+          "endTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "20:00"
+          },
+          "expectedCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Bookings of the lesson that are not cancelled: the M of \"Falta registrar: N de M\""
+          },
+          "occupancy" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Occupied places: scheduled and present bookings of any type (RN-02)"
+          },
+          "overbooked" : {
+            "type" : "boolean",
+            "description" : "More places occupied than the capacity (DI-43)"
+          },
+          "pendingAttendanceCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Bookings still waiting for attendance: the N of \"Falta registrar: N de M\" (DI-49)"
+          },
+          "phase" : {
+            "type" : "string",
+            "enum" : [ "UPCOMING", "IN_PROGRESS", "FINISHED" ]
+          },
+          "slotId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "startTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "18:00"
+          }
+        },
+        "required" : [ "bookings", "capacity", "endTime", "expectedCount", "occupancy", "overbooked", "pendingAttendanceCount", "phase", "slotId", "startTime" ]
+      },
+      "TodayPieceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "advanceTo" : {
+            "type" : [ "string", "null" ],
+            "description" : "The status \"Pasar a X\" leads to; null when it is finished (DI-70)",
+            "enum" : [ "IN_PROGRESS", "BISQUE_FIRED", "GLAZED", "FINISHED" ]
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "pendingAction" : {
+            "type" : [ "string", "null" ],
+            "description" : "The next step the piece needs; null when it is finished (RF-42)",
+            "enum" : [ "BISQUE_FIRING", "GLAZING", "FINAL_FIRING" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "IN_PROGRESS", "BISQUE_FIRED", "GLAZED", "FINISHED" ]
+          }
+        },
+        "required" : [ "id", "name", "status" ]
+      },
+      "TodayResponse" : {
+        "type" : "object",
+        "properties" : {
+          "date" : {
+            "type" : "string",
+            "format" : "date",
+            "description" : "Today in the workshop time zone",
+            "example" : "2026-12-03"
+          },
+          "lessons" : {
+            "type" : "array",
+            "description" : "Every active slot of today's weekday, by start time (DI-102)",
+            "items" : {
+              "$ref" : "#/components/schemas/TodayLessonResponse"
+            }
+          },
+          "nextLesson" : {
+            "description" : "Only when there is no lesson today (RF-43); null when there are no active slots",
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/NextLessonResponse"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "date", "lessons" ]
+      },
       "TokenResponse" : {
         "type" : "object",
         "properties" : {
@@ -3221,6 +3763,55 @@
           }
         },
         "required" : [ "accessToken", "expiresAt" ]
+      },
+      "UnrecordedBookingItem" : {
+        "type" : "object",
+        "properties" : {
+          "bookingId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "endTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "20:00"
+          },
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date",
+            "example" : "2026-11-18"
+          },
+          "slotId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "startTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "18:00"
+          },
+          "student" : {
+            "$ref" : "#/components/schemas/StudentContactResponse"
+          }
+        },
+        "required" : [ "bookingId", "endTime", "lessonDate", "slotId", "startTime", "student" ]
+      },
+      "UnrecordedBookingsGroup" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "items" : {
+            "type" : "array",
+            "description" : "Lessons of the last 30 days without attendance, newest first (DI-95)",
+            "items" : {
+              "$ref" : "#/components/schemas/UnrecordedBookingItem"
+            }
+          }
+        },
+        "required" : [ "count", "items" ]
       },
       "UpcomingLessonResponse" : {
         "type" : "object",
@@ -3307,6 +3898,10 @@
     "securitySchemes" : {
       "bearerAuth" : {
         "bearerFormat" : "JWT",
+        "scheme" : "bearer",
+        "type" : "http"
+      },
+      "serviceToken" : {
         "scheme" : "bearer",
         "type" : "http"
       }

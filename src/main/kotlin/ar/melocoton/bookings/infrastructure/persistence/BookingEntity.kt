@@ -62,4 +62,6 @@ fun BookingEntity.toDomain() = Booking(
     type = type,
     status = status,
     cancellationReason = cancellationReason,
+    attendanceRecordedBy = attendanceRecordedBy,
+    attendanceRecordedAt = attendanceRecordedAt,
 )

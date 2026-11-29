@@ -27,6 +27,10 @@ class OpenApiConfig {
             Components().addSecuritySchemes(
                 "bearerAuth",
                 SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT"),
+            ).addSecuritySchemes(
+                // The job endpoints take the scheduler's token, not a session (D-55).
+                "serviceToken",
+                SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer"),
             ),
         )
         .info(
@@ -42,7 +46,7 @@ class OpenApiConfig {
     /**
      * Every endpoint that needs a session can answer 429 when the user goes over the per-user
      * limit (RNF-25, DI-36). It is not declared on each controller: the filter, not the
-     * controller, produces it, so it is added here to the operations with a security requirement.
+     * controller, produces it, so it is added here to the operations that need a session (not to the jobs, which take the service token).
      */
     @Bean
     fun rateLimitResponseCustomizer() = OpenApiCustomizer { openApi ->
@@ -55,7 +59,7 @@ class OpenApiConfig {
                 ),
             )
         openApi.paths?.values?.flatMap { it.readOperations() }
-            ?.filter { !it.security.isNullOrEmpty() }
+            ?.filter { operation -> operation.security.orEmpty().any { "bearerAuth" in it } }
             ?.forEach { it.responses.addApiResponse("429", response) }
     }
 
