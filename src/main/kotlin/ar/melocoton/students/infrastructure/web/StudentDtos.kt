@@ -1,6 +1,7 @@
 package ar.melocoton.students.infrastructure.web
 
 import ar.melocoton.bookings.domain.BookingType
+import ar.melocoton.payments.domain.PaymentStanding
 import ar.melocoton.shared.domain.PersonName
 import ar.melocoton.shared.infrastructure.web.EMAIL_WITH_DOMAIN_DOT
 import ar.melocoton.students.application.port.FixedSlotSummary
@@ -10,11 +11,13 @@ import ar.melocoton.students.application.port.StudentSummary
 import ar.melocoton.students.application.port.UpcomingLesson
 import ar.melocoton.students.domain.EnrollmentType
 import com.fasterxml.jackson.annotation.JsonAnySetter
+import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.Pattern
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 
 private const val TIME_EXAMPLE = "18:00"
 
@@ -107,6 +110,10 @@ data class StudentProfileResponse(
     val fixedSlot: FixedSlotResponse?,
     @field:Schema(description = "Scheduled classes that have not started, by date and start time")
     val upcomingLessons: List<UpcomingLessonResponse>,
+    @field:Schema(description = "Al día or Adeuda (RN-12). Null for a drop-in or an inactive student (DI-121, DI-122)")
+    val paymentStanding: PaymentStanding?,
+    @field:ArraySchema(schema = Schema(type = "string", pattern = "^\\d{4}-\\d{2}$", example = "2026-10"), arraySchema = Schema(description = "Months owed, oldest first; empty when up to date or without standing"))
+    val owedMonths: List<YearMonth>,
 )
 
 /** A scheduled class of the student: a booking with its slot's day and time. */
@@ -158,4 +165,6 @@ fun StudentProfile.toResponse() = StudentProfileResponse(
     monthlyStartDate = monthlyStartDate,
     fixedSlot = fixedSlot?.toResponse(),
     upcomingLessons = upcomingLessons.map { it.toResponse() },
+    paymentStanding = monthlyStanding?.standing,
+    owedMonths = monthlyStanding?.owedMonths.orEmpty(),
 )

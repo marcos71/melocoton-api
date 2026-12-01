@@ -1,6 +1,7 @@
 package ar.melocoton.students.application.port
 
 import ar.melocoton.bookings.domain.BookingType
+import ar.melocoton.payments.domain.MonthlyStanding
 import ar.melocoton.students.domain.EnrollmentType
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -21,7 +22,7 @@ data class StudentSummary(
 /** A row of the students directory: what the assistant teacher may read of a student (RF-62, D-29, DI-76). */
 data class StudentDirectoryEntry(val id: Long, val name: String, val phone: String, val active: Boolean)
 
-/** A student's profile data (CU-02, DI-46). Upcoming classes and payment standing come with their iterations. */
+/** A student's profile data (CU-02, DI-46). The payment standing is added by the use case (RN-12). */
 data class StudentProfile(
     val id: Long,
     val name: String,
@@ -33,6 +34,8 @@ data class StudentProfile(
     val fixedSlot: FixedSlotSummary?,
     /** Scheduled classes that have not started, by date and start time (DI-46). */
     val upcomingLessons: List<UpcomingLesson> = emptyList(),
+    /** Null for a drop-in or an inactive student (DI-121, DI-122). */
+    val monthlyStanding: MonthlyStanding? = null,
 )
 
 /** A scheduled class of a student (DI-46): a booking with its slot's day and time. */

@@ -11,17 +11,18 @@ import ar.melocoton.bookings.domain.BookingType
 import ar.melocoton.bookings.domain.LessonPhase
 import ar.melocoton.bookings.domain.NextLesson
 import ar.melocoton.bookings.domain.PrepaymentStatus
+import ar.melocoton.payments.domain.PaymentStanding
 import ar.melocoton.pieces.domain.PendingAction
 import ar.melocoton.pieces.domain.PieceStatus
+import com.fasterxml.jackson.annotation.JsonInclude
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDate
 import java.time.LocalTime
 
 /**
- * The Hoy screen (CU-05, RF-41). It carries no payment data other than [TodayBookingResponse.prepaymentStatus],
- * which the assistant teacher may see (D-29). Iteration 5 adds the monthly payment status as a nullable field
- * filled only for the lead teacher; the use case decides it from the caller's role (DI-93), never the controller
- * or the PWA.
+ * The Hoy screen (CU-05, RF-41). The only payment data every teacher gets is [TodayBookingResponse.prepaymentStatus]
+ * (D-29). [TodayBookingResponse.paymentStanding] is filled only for the lead teacher; the use case decides it
+ * from the caller's role (DI-93), never the controller or the PWA.
  */
 data class TodayResponse(
     @field:Schema(type = "string", format = "date", example = "2026-12-03", description = "Today in the workshop time zone")
@@ -63,6 +64,9 @@ data class TodayBookingResponse(
     val student: StudentContactResponse,
     @field:Schema(description = "Only for a drop-in class; null for any other type (RN-11)")
     val prepaymentStatus: PrepaymentStatus?,
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    @field:Schema(description = "Only for the lead teacher and a monthly student (D-29, DI-93); the key is missing otherwise")
+    val paymentStanding: PaymentStanding?,
     @field:Schema(description = "The student's pieces that are neither voided nor finished (DI-100), by id")
     val pieces: List<TodayPieceResponse>,
 )
@@ -116,6 +120,7 @@ private fun TodayBooking.toResponse() = TodayBookingResponse(
     allowedMarks = allowedMarks.sorted(),
     student = student.toResponse(),
     prepaymentStatus = prepaymentStatus,
+    paymentStanding = paymentStanding,
     pieces = pieces.map { it.toResponse() },
 )
 

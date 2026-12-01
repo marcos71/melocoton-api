@@ -1,9 +1,11 @@
 package ar.melocoton.bookings.infrastructure.web
 
+import ar.melocoton.bookings.application.DropInBooking
 import ar.melocoton.bookings.application.FixedSlotAssignment
 import ar.melocoton.bookings.domain.Booking
 import ar.melocoton.bookings.domain.BookingStatus
 import ar.melocoton.bookings.domain.BookingType
+import ar.melocoton.bookings.domain.PrepaymentStatus
 import ar.melocoton.slots.domain.LessonOccupancy
 import ar.melocoton.slots.domain.Slot
 import io.swagger.v3.oas.annotations.media.Schema
@@ -57,6 +59,18 @@ data class BookingResponse(
     val status: BookingStatus,
 )
 
+/** A drop-in booking just created: the booking and whether it is paid. It is a warning, not a block (D-14, DI-125). */
+data class DropInBookingResponse(
+    val id: Long,
+    val slotId: Long,
+    @field:Schema(type = "string", format = "date")
+    val lessonDate: LocalDate,
+    val type: BookingType,
+    val status: BookingStatus,
+    @field:Schema(description = "NOT_PREPAID for a booking that was just created: a payment needs an existing booking (D-49)")
+    val prepaymentStatus: PrepaymentStatus,
+)
+
 fun FixedSlotAssignment.toResponse() = FixedSlotAssignmentResponse(
     fixedSlot = AssignedSlotResponse(
         id = slot.id,
@@ -72,3 +86,12 @@ private fun LessonOccupancy.toResponse(capacity: Int) =
 
 fun Booking.toResponse() =
     BookingResponse(id = id, slotId = slotId, lessonDate = lessonDate, type = type, status = status)
+
+fun DropInBooking.toResponse() = DropInBookingResponse(
+    id = booking.id,
+    slotId = booking.slotId,
+    lessonDate = booking.lessonDate,
+    type = booking.type,
+    status = booking.status,
+    prepaymentStatus = prepaymentStatus,
+)

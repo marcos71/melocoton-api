@@ -750,6 +750,340 @@
         "tags" : [ "Bookings" ]
       }
     },
+    "/api/v1/payment-standings" : {
+      "get" : {
+        "description" : "Drop-in and inactive students have no standing and are not listed (DI-121, DI-122). standing and studentId narrow the list when sent.",
+        "operationId" : "listPaymentStandings",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "standing",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "UP_TO_DATE", "IN_ARREARS" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "studentId",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/PaymentStandingResponse"
+                  }
+                }
+              }
+            },
+            "description" : "The students with their standing"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: standing is not a standing"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The standing of the active monthly students, by name (CU-17 2b, RN-12, DI-120)",
+        "tags" : [ "Payments" ]
+      }
+    },
+    "/api/v1/payments" : {
+      "get" : {
+        "description" : "studentId, concept and period narrow the list when sent. period is a month and matches monthly fees only. Paged with a cursor: send the nextCursor of a page to get the next one; it is null on the last page.",
+        "operationId" : "listPayments",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "studentId",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "concept",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY_FEE", "DROP_IN_CLASS" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "period",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "example" : "2026-11",
+            "pattern" : "^\\d{4}-\\d{2}$"
+          }
+        }, {
+          "description" : "The nextCursor of the previous page; omit for the first page",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "default" : 50,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentPageResponse"
+                }
+              }
+            },
+            "description" : "The payments"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: a filter is malformed, the cursor is not valid or limit is not between 1 and 100"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The payments, newest first (CU-17 2a, DI-115)",
+        "tags" : [ "Payments" ]
+      },
+      "post" : {
+        "description" : "A payment is final: it cannot be edited or deleted. When there is already a payment of the same month or class, the answer is 409 possible_duplicate with the existing payment in details; send it again with confirmDuplicate true to record another (CU-16 3a). The response has the standing of the student after the payment, or the prepayment status of the class.",
+        "operationId" : "recordPayment",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RecordPaymentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RecordedPaymentResponse"
+                }
+              }
+            },
+            "description" : "The recorded payment and its effect"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: missing or wrong data, or a paidOn after today. future_period. period_not_payable. booking_not_payable"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "student_inactive. possible_duplicate: details is PossibleDuplicateDetails (DI-114)"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Record a payment (CU-16, RN-06, D-49)",
+        "tags" : [ "Payments" ]
+      }
+    },
+    "/api/v1/payments/preview" : {
+      "post" : {
+        "description" : "Runs the same rules as recording. A possible duplicate comes back as a warning, not as an error.",
+        "operationId" : "previewPayment",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PaymentPreviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentPreviewResponse"
+                }
+              }
+            },
+            "description" : "The summary and the warnings"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: missing or wrong data, or a paidOn after today. future_period. period_not_payable. booking_not_payable"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "student_inactive"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Summary and warnings of a payment, without saving anything (CU-16 steps 3 and 4a, DI-22)",
+        "tags" : [ "Payments" ]
+      }
+    },
     "/api/v1/pending-items" : {
       "get" : {
         "description" : "The lessons of the last 30 days whose attendance was never recorded, newest first, with the total for the Pendientes badge. Both teachers get the students' phone (D-29).",
@@ -1810,6 +2144,39 @@
         "tags" : [ "Students" ]
       }
     },
+    "/api/v1/students/me/payments" : {
+      "get" : {
+        "description" : "The same data as the lead teacher sees for the student: the payments, the standing and, for a drop-in student, each class with its prepayment status.",
+        "operationId" : "getMyPayments",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudentPaymentsResponse"
+                }
+              }
+            },
+            "description" : "The payments and the standing"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The student's own payments and standing (RF-36, RN-12)",
+        "tags" : [ "My payments" ]
+      }
+    },
     "/api/v1/students/me/pieces" : {
       "get" : {
         "description" : "Voided pieces are not listed (DI-74). Paged with a cursor (DI-87): send the nextCursor of a page to get the next one; it is null on the last page.",
@@ -2066,6 +2433,7 @@
     },
     "/api/v1/students/{id}" : {
       "get" : {
+        "description" : "paymentStanding and owedMonths are null and empty for a drop-in or an inactive student (DI-121, DI-122).",
         "operationId" : "getStudent",
         "parameters" : [ {
           "in" : "path",
@@ -2121,7 +2489,7 @@
         "security" : [ {
           "bearerAuth" : [ ]
         } ],
-        "summary" : "A student's profile (CU-02, DI-46)",
+        "summary" : "A student's profile with the payment standing of a monthly student (CU-02, DI-46, RN-12)",
         "tags" : [ "Students" ]
       },
       "patch" : {
@@ -2207,7 +2575,7 @@
     },
     "/api/v1/students/{id}/drop-in-bookings" : {
       "post" : {
-        "description" : "The date must fall on the slot's weekday, be at most 3 months ahead, and the lesson must not have started. A drop-in booking never exceeds the slot's capacity.",
+        "description" : "The date must fall on the slot's weekday, be at most 3 months ahead, and the lesson must not have started. A drop-in booking never exceeds the slot's capacity. The response has the prepayment status: a new booking is NOT_PREPAID, which is a warning for the teacher and never blocks the booking (D-14, DI-125).",
         "operationId" : "bookDropInClass",
         "parameters" : [ {
           "in" : "path",
@@ -2233,7 +2601,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/BookingResponse"
+                  "$ref" : "#/components/schemas/DropInBookingResponse"
                 }
               }
             },
@@ -2469,9 +2837,133 @@
         "tags" : [ "Bookings" ]
       }
     },
+    "/api/v1/students/{id}/payable-items" : {
+      "get" : {
+        "description" : "Months are the owed ones plus the current one when unpaid, oldest first. An inactive student has none (DI-112).",
+        "operationId" : "getPayableItems",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PayableItemsResponse"
+                }
+              }
+            },
+            "description" : "The payable months and classes"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The months and drop-in classes that can be paid now (CU-16 step 2, DI-127)",
+        "tags" : [ "Payments" ]
+      }
+    },
+    "/api/v1/students/{id}/payments" : {
+      "get" : {
+        "description" : "paymentStanding and owedMonths are null and empty for a drop-in or an inactive student (DI-121, DI-122). A drop-in student also gets each of their classes with its prepayment status.",
+        "operationId" : "getStudentPayments",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudentPaymentsResponse"
+                }
+              }
+            },
+            "description" : "The payments and the standing"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "A student's payments and standing (CU-17 2c, RN-12, RN-11)",
+        "tags" : [ "Payments" ]
+      }
+    },
     "/api/v1/today" : {
       "get" : {
-        "description" : "Every active slot of today's weekday with its bookings by student name, the attendance marks each one still allows and the students' active pieces. With no lesson today, nextLesson is the next one. Both teachers get the students' phone (D-29).",
+        "description" : "Every active slot of today's weekday with its bookings by student name, the attendance marks each one still allows and the students' active pieces. With no lesson today, nextLesson is the next one. Both teachers get the students' phone (D-29). Only the lead teacher gets paymentStanding, and only for monthly students (D-29, DI-93).",
         "operationId" : "getToday",
         "responses" : {
           "200" : {
@@ -2810,6 +3302,64 @@
         },
         "required" : [ "email", "enrollmentType", "name", "phone" ]
       },
+      "DropInBookingPaymentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "prepaymentStatus" : {
+            "type" : "string",
+            "enum" : [ "PREPAID", "NOT_PREPAID" ]
+          },
+          "startTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "18:00"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "SCHEDULED", "PRESENT", "ABSENT", "ABSENT_RECOVERABLE", "MADE_UP", "CANCELLED", "NOT_RECOVERABLE", "UNRECORDED" ]
+          }
+        },
+        "required" : [ "id", "lessonDate", "prepaymentStatus", "startTime", "status" ]
+      },
+      "DropInBookingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "prepaymentStatus" : {
+            "type" : "string",
+            "description" : "NOT_PREPAID for a booking that was just created: a payment needs an existing booking (D-49)",
+            "enum" : [ "PREPAID", "NOT_PREPAID" ]
+          },
+          "slotId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "SCHEDULED", "PRESENT", "ABSENT", "ABSENT_RECOVERABLE", "MADE_UP", "CANCELLED", "NOT_RECOVERABLE", "UNRECORDED" ]
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "FIXED", "DROP_IN", "MAKEUP" ]
+          }
+        },
+        "required" : [ "id", "lessonDate", "prepaymentStatus", "slotId", "status", "type" ]
+      },
       "EditPieceRequest" : {
         "type" : "object",
         "properties" : {
@@ -2849,6 +3399,27 @@
           }
         },
         "required" : [ "error" ]
+      },
+      "ExistingPayment" : {
+        "properties" : {
+          "amount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "method" : {
+            "type" : "string",
+            "enum" : [ "CASH", "TRANSFER" ]
+          },
+          "paidOn" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "amount", "id", "method", "paidOn" ]
       },
       "FixedSlotAssignmentResponse" : {
         "type" : "object",
@@ -3177,6 +3748,304 @@
         },
         "required" : [ "email" ]
       },
+      "PayableItemsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "dropInBookings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DropInBookingPaymentResponse"
+            }
+          },
+          "periods" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PayablePeriodResponse"
+            }
+          }
+        },
+        "required" : [ "dropInBookings", "periods" ]
+      },
+      "PayablePeriodResponse" : {
+        "type" : "object",
+        "properties" : {
+          "owed" : {
+            "type" : "boolean"
+          },
+          "period" : {
+            "type" : "string",
+            "example" : "2026-11",
+            "pattern" : "^\\d{4}-\\d{2}$"
+          }
+        },
+        "required" : [ "owed", "period" ]
+      },
+      "PaymentItemResponse" : {
+        "type" : "object",
+        "properties" : {
+          "amount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "bookingId" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "concept" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY_FEE", "DROP_IN_CLASS" ]
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lessonDate" : {
+            "type" : [ "string", "null" ],
+            "format" : "date"
+          },
+          "method" : {
+            "type" : "string",
+            "enum" : [ "CASH", "TRANSFER" ]
+          },
+          "paidOn" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "period" : {
+            "type" : [ "string", "null" ],
+            "example" : "2026-11",
+            "pattern" : "^\\d{4}-\\d{2}$"
+          },
+          "recordedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "ISO-8601 instant in UTC"
+          },
+          "recordedBy" : {
+            "$ref" : "#/components/schemas/PaymentPersonResponse"
+          },
+          "student" : {
+            "$ref" : "#/components/schemas/PaymentPersonResponse"
+          }
+        },
+        "required" : [ "amount", "concept", "id", "method", "paidOn", "recordedAt", "recordedBy", "student" ]
+      },
+      "PaymentPageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentItemResponse"
+            }
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ],
+            "description" : "Pass as cursor to get the next page; null on the last page"
+          }
+        },
+        "required" : [ "items" ]
+      },
+      "PaymentPersonResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ]
+      },
+      "PaymentPreviewRequest" : {
+        "type" : "object",
+        "properties" : {
+          "amount" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "description" : "Whole pesos, greater than zero (D-50)"
+          },
+          "bookingId" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64",
+            "description" : "Only for a drop-in class"
+          },
+          "concept" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY_FEE", "DROP_IN_CLASS" ]
+          },
+          "method" : {
+            "type" : "string",
+            "enum" : [ "CASH", "TRANSFER" ]
+          },
+          "paidOn" : {
+            "type" : "string",
+            "format" : "date",
+            "description" : "Not after today"
+          },
+          "period" : {
+            "type" : [ "string", "null" ],
+            "description" : "Only for a monthly fee",
+            "example" : "2026-11",
+            "pattern" : "^\\d{4}-\\d{2}$"
+          },
+          "studentId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "concept", "method", "paidOn", "studentId" ]
+      },
+      "PaymentPreviewResponse" : {
+        "type" : "object",
+        "properties" : {
+          "summary" : {
+            "$ref" : "#/components/schemas/PaymentSummaryResponse"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentWarningResponse"
+            }
+          }
+        },
+        "required" : [ "summary", "warnings" ]
+      },
+      "PaymentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "amount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "bookingId" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "concept" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY_FEE", "DROP_IN_CLASS" ]
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "method" : {
+            "type" : "string",
+            "enum" : [ "CASH", "TRANSFER" ]
+          },
+          "paidOn" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "period" : {
+            "type" : [ "string", "null" ],
+            "example" : "2026-11",
+            "pattern" : "^\\d{4}-\\d{2}$"
+          },
+          "recordedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "ISO-8601 instant in UTC"
+          },
+          "recordedBy" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "studentId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "amount", "concept", "id", "method", "paidOn", "recordedAt", "recordedBy", "studentId" ]
+      },
+      "PaymentStandingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "owedMonths" : {
+            "type" : "array",
+            "description" : "Empty when up to date",
+            "items" : {
+              "type" : "string",
+              "example" : "2026-10",
+              "pattern" : "^\\d{4}-\\d{2}$"
+            }
+          },
+          "standing" : {
+            "type" : "string",
+            "enum" : [ "UP_TO_DATE", "IN_ARREARS" ]
+          },
+          "student" : {
+            "$ref" : "#/components/schemas/PaymentPersonResponse"
+          }
+        },
+        "required" : [ "owedMonths", "standing", "student" ]
+      },
+      "PaymentSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "amount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "bookingId" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "concept" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY_FEE", "DROP_IN_CLASS" ]
+          },
+          "lessonDate" : {
+            "type" : [ "string", "null" ],
+            "format" : "date"
+          },
+          "method" : {
+            "type" : "string",
+            "enum" : [ "CASH", "TRANSFER" ]
+          },
+          "paidOn" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "period" : {
+            "type" : [ "string", "null" ],
+            "example" : "2026-11",
+            "pattern" : "^\\d{4}-\\d{2}$"
+          },
+          "startTime" : {
+            "type" : [ "string", "null" ],
+            "description" : "HH:mm",
+            "example" : "18:00"
+          },
+          "studentId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "studentName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount", "concept", "method", "paidOn", "studentId", "studentName" ]
+      },
+      "PaymentWarningResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string",
+            "description" : "possible_duplicate"
+          },
+          "details" : {
+            "$ref" : "#/components/schemas/PossibleDuplicateDetails"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "details", "message" ]
+      },
       "PendingItemsResponse" : {
         "type" : "object",
         "properties" : {
@@ -3359,6 +4228,14 @@
         },
         "required" : [ "id", "name" ]
       },
+      "PossibleDuplicateDetails" : {
+        "properties" : {
+          "existingPayment" : {
+            "$ref" : "#/components/schemas/ExistingPayment"
+          }
+        },
+        "required" : [ "existingPayment" ]
+      },
       "RecordAttendanceRequest" : {
         "type" : "object",
         "properties" : {
@@ -3368,6 +4245,76 @@
           }
         },
         "required" : [ "status" ]
+      },
+      "RecordPaymentRequest" : {
+        "type" : "object",
+        "properties" : {
+          "amount" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "description" : "Whole pesos, greater than zero (D-50)"
+          },
+          "bookingId" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64",
+            "description" : "Only for a drop-in class"
+          },
+          "concept" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY_FEE", "DROP_IN_CLASS" ]
+          },
+          "confirmDuplicate" : {
+            "type" : "boolean",
+            "description" : "True to record a payment that the preview warned is a possible duplicate"
+          },
+          "method" : {
+            "type" : "string",
+            "enum" : [ "CASH", "TRANSFER" ]
+          },
+          "paidOn" : {
+            "type" : "string",
+            "format" : "date",
+            "description" : "Not after today"
+          },
+          "period" : {
+            "type" : [ "string", "null" ],
+            "description" : "Only for a monthly fee",
+            "example" : "2026-11",
+            "pattern" : "^\\d{4}-\\d{2}$"
+          },
+          "studentId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "concept", "confirmDuplicate", "method", "paidOn", "studentId" ]
+      },
+      "RecordedPaymentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "owedMonths" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "example" : "2026-10",
+              "pattern" : "^\\d{4}-\\d{2}$"
+            }
+          },
+          "payment" : {
+            "$ref" : "#/components/schemas/PaymentResponse"
+          },
+          "paymentStanding" : {
+            "type" : [ "string", "null" ],
+            "description" : "After this payment. Null for a drop-in or an inactive student (DI-121, DI-122)",
+            "enum" : [ "UP_TO_DATE", "IN_ARREARS" ]
+          },
+          "prepaymentStatus" : {
+            "type" : [ "string", "null" ],
+            "description" : "Only for a drop-in class payment (RN-11)",
+            "enum" : [ "PREPAID", "NOT_PREPAID" ]
+          }
+        },
+        "required" : [ "owedMonths", "payment" ]
       },
       "SessionResponse" : {
         "type" : "object",
@@ -3571,6 +4518,41 @@
         },
         "required" : [ "active", "enrollmentType", "id", "name" ]
       },
+      "StudentPaymentsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "dropInBookings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DropInBookingPaymentResponse"
+            }
+          },
+          "enrollmentType" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY", "DROP_IN" ]
+          },
+          "owedMonths" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "example" : "2026-10",
+              "pattern" : "^\\d{4}-\\d{2}$"
+            }
+          },
+          "paymentStanding" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "UP_TO_DATE", "IN_ARREARS" ]
+          },
+          "payments" : {
+            "type" : "array",
+            "description" : "Newest first",
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentItemResponse"
+            }
+          }
+        },
+        "required" : [ "dropInBookings", "enrollmentType", "owedMonths", "payments" ]
+      },
       "StudentProfileResponse" : {
         "type" : "object",
         "properties" : {
@@ -3603,6 +4585,20 @@
           "name" : {
             "type" : "string"
           },
+          "owedMonths" : {
+            "type" : "array",
+            "description" : "Months owed, oldest first; empty when up to date or without standing",
+            "items" : {
+              "type" : "string",
+              "example" : "2026-10",
+              "pattern" : "^\\d{4}-\\d{2}$"
+            }
+          },
+          "paymentStanding" : {
+            "type" : [ "string", "null" ],
+            "description" : "Al día or Adeuda (RN-12). Null for a drop-in or an inactive student (DI-121, DI-122)",
+            "enum" : [ "UP_TO_DATE", "IN_ARREARS" ]
+          },
           "phone" : {
             "type" : "string"
           },
@@ -3614,7 +4610,7 @@
             }
           }
         },
-        "required" : [ "active", "email", "enrollmentType", "id", "name", "phone", "upcomingLessons" ]
+        "required" : [ "active", "email", "enrollmentType", "id", "name", "owedMonths", "phone", "upcomingLessons" ]
       },
       "TodayBookingResponse" : {
         "type" : "object",
@@ -3630,6 +4626,11 @@
           "id" : {
             "type" : "integer",
             "format" : "int64"
+          },
+          "paymentStanding" : {
+            "type" : [ "string", "null" ],
+            "description" : "Only for the lead teacher and a monthly student (D-29, DI-93); the key is missing otherwise",
+            "enum" : [ "UP_TO_DATE", "IN_ARREARS" ]
           },
           "pieces" : {
             "type" : "array",

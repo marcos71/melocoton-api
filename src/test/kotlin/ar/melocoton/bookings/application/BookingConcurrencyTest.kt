@@ -65,7 +65,7 @@ class BookingConcurrencyTest(
                 repeat(Slot.CAPACITY - 1) { fixtures.booking(fixtures.monthlyStudent(), slotId, date = lessonDate) }
                 val students = List(2) { fixtures.dropInStudent() }
 
-                val outcomes = concurrently(students.map { id -> { bookDropInClass.book(id, slotId, lessonDate).id } })
+                val outcomes = concurrently(students.map { id -> { bookDropInClass.book(id, slotId, lessonDate).booking.id } })
 
                 assertThat(outcomes.count { it.isSuccess }).describedAs("saved: %s", outcomes).isEqualTo(1)
                 assertThat(outcomes.single { it.isFailure }.exceptionOrNull()).isInstanceOf(CapacityFull::class.java)
@@ -121,7 +121,7 @@ class BookingConcurrencyTest(
             repeat(Slot.CAPACITY - 2) { fixtures.booking(fixtures.monthlyStudent(), slotId, date = lessonDate) }
             val students = List(6) { fixtures.dropInStudent() }
 
-            val outcomes = concurrently(students.map { id -> { bookDropInClass.book(id, slotId, lessonDate).id } })
+            val outcomes = concurrently(students.map { id -> { bookDropInClass.book(id, slotId, lessonDate).booking.id } })
 
             assertThat(outcomes.count { it.isSuccess }).describedAs("saved: %s", outcomes).isEqualTo(2)
             assertThat(outcomes.filter { it.isFailure }.map { it.exceptionOrNull() }).allMatch { it is CapacityFull }
@@ -137,7 +137,7 @@ class BookingConcurrencyTest(
         try {
             val studentId = fixtures.dropInStudent()
 
-            val outcomes = concurrently(List(2) { { bookDropInClass.book(studentId, slotId, lessonDate).id } })
+            val outcomes = concurrently(List(2) { { bookDropInClass.book(studentId, slotId, lessonDate).booking.id } })
 
             assertThat(outcomes.count { it.isSuccess }).describedAs("saved: %s", outcomes).isEqualTo(1)
             assertThat(activeBookings(slotId)).isEqualTo(1)
