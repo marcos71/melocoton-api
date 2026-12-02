@@ -102,6 +102,16 @@ class PaymentReadUseCasesTest {
     }
 
     @Test
+    fun `DI127_payableItemsCarryTheEnrollmentTypeOfTheStudent`() {
+        every { queries.findPayer(1) } returns monthly(1, "Ana", "2026-10-01")
+        every { queries.findPayer(9) } returns dropIn
+        every { queries.findDropInBookings(any()) } returns emptyList()
+
+        assertThat(GetPayableItems(queries, settings, clock).get(1).enrollmentType).isEqualTo(EnrollmentType.MONTHLY)
+        assertThat(GetPayableItems(queries, settings, clock).get(9).enrollmentType).isEqualTo(EnrollmentType.DROP_IN)
+    }
+
+    @Test
     fun `CU16_anUnknownStudentIsNotFound`() {
         every { queries.findPayer(404) } returns null
 

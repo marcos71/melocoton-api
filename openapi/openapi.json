@@ -3757,6 +3757,10 @@
               "$ref" : "#/components/schemas/DropInBookingPaymentResponse"
             }
           },
+          "enrollmentType" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY", "DROP_IN" ]
+          },
           "periods" : {
             "type" : "array",
             "items" : {
@@ -3764,7 +3768,7 @@
             }
           }
         },
-        "required" : [ "dropInBookings", "periods" ]
+        "required" : [ "dropInBookings", "enrollmentType", "periods" ]
       },
       "PayablePeriodResponse" : {
         "type" : "object",

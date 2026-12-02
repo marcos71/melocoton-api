@@ -190,6 +190,7 @@ class PaymentReadEndpointTest(
 
         api.get(lead, "/students/$student/payable-items").andExpect {
             status { isOk() }
+            jsonPath("$.enrollmentType") { value("MONTHLY") }
             jsonPath("$.periods.length()") { value(2) }
             jsonPath("$.periods[0].period") { value("2026-09") }
             jsonPath("$.periods[0].owed") { value(true) }
@@ -208,6 +209,7 @@ class PaymentReadEndpointTest(
 
         api.get(lead, "/students/$dropIn/payable-items").andExpect {
             status { isOk() }
+            jsonPath("$.enrollmentType") { value("DROP_IN") }
             jsonPath("$.periods.length()") { value(0) }
             jsonPath("$.dropInBookings.length()") { value(1) }
             jsonPath("$.dropInBookings[0].id") { value(booking) }

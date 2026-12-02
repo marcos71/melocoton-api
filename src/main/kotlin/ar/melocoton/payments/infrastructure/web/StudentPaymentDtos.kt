@@ -49,6 +49,7 @@ data class PayablePeriodResponse(
 
 /** What the payment form offers: months oldest first (the first owed one is the default) and drop-in classes by date (DI-127). */
 data class PayableItemsResponse(
+    val enrollmentType: EnrollmentType,
     val periods: List<PayablePeriodResponse>,
     val dropInBookings: List<DropInBookingPaymentResponse>,
 )
@@ -65,4 +66,8 @@ fun StudentPayments.toResponse() = StudentPaymentsResponse(
     dropInBookings = dropInBookings.map { it.toResponse() },
 )
 
-fun PayableItems.toResponse() = PayableItemsResponse(periods.map { it.toResponse() }, dropInBookings.map { it.toResponse() })
+fun PayableItems.toResponse() = PayableItemsResponse(
+    enrollmentType = enrollmentType,
+    periods = periods.map { it.toResponse() },
+    dropInBookings = dropInBookings.map { it.toResponse() },
+)
