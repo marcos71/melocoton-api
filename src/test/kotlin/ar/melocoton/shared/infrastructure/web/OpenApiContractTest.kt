@@ -91,6 +91,19 @@ class OpenApiContractTest(@Autowired private val mvc: MockMvc) {
     }
 
     @Test
+    fun `owedMonths is an array of year-month strings in every schema that has it`() {
+        val schemas = json.readTree(rawContract()).get("components").get("schemas")
+        val owners = listOf("PaymentStandingResponse", "RecordedPaymentResponse", "StudentPaymentsResponse", "StudentProfileResponse")
+
+        owners.forEach { schema ->
+            val owedMonths = schemas.get(schema).get("properties").get("owedMonths")
+            assertThat(owedMonths.get("type").asString()).describedAs("$schema.owedMonths").isEqualTo("array")
+            assertThat(owedMonths.get("items").get("type").asString()).isEqualTo("string")
+            assertThat(owedMonths.get("items").get("pattern").asString()).isEqualTo("^\\d{4}-\\d{2}$")
+        }
+    }
+
+    @Test
     fun `the contract keeps accents`() {
         assertThat(json.readTree(rawContract()).get("info").get("title").asString()).isEqualTo("Melocotón API")
     }

@@ -6,6 +6,7 @@ import ar.melocoton.bookings.domain.BookingType
 import ar.melocoton.bookings.domain.LessonPhase
 import ar.melocoton.bookings.domain.NextLesson
 import ar.melocoton.bookings.domain.PrepaymentStatus
+import ar.melocoton.payments.domain.PaymentStanding
 import ar.melocoton.pieces.domain.PendingAction
 import ar.melocoton.pieces.domain.PieceStatus
 import java.time.LocalDate
@@ -55,6 +56,8 @@ data class TodayBooking(
     val allowedMarks: Set<AttendanceMark>,
     val student: TodayStudent,
     val prepaymentStatus: PrepaymentStatus?,
+    /** Only for the lead teacher and a monthly student (D-29, DI-93, DI-126). */
+    val paymentStanding: PaymentStanding?,
     val pieces: List<TodayPiece>,
 )
 

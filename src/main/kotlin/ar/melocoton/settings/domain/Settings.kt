@@ -4,4 +4,6 @@ package ar.melocoton.settings.domain
 data class Settings(
     /** How many days ahead a make-up can be requested; it also sets the end of the rolling window (DI-42). */
     val makeupHorizonDays: Int,
+    /** Day of the month a monthly fee falls due (RN-12); 1..31, so a short month clamps it (DI-123). */
+    val paymentDueDay: Int,
 )

@@ -17,6 +17,12 @@ class SettingsEntity(
 
     @Column(name = "makeup_horizon_days")
     val makeupHorizonDays: Short,
+
+    @Column(name = "payment_due_day")
+    val paymentDueDay: Short,
 )
 
-fun SettingsEntity.toDomain() = Settings(makeupHorizonDays = makeupHorizonDays.toInt())
+fun SettingsEntity.toDomain() = Settings(
+    makeupHorizonDays = makeupHorizonDays.toInt(),
+    paymentDueDay = paymentDueDay.toInt(),
+)

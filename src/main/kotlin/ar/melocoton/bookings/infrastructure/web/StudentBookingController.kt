@@ -77,7 +77,8 @@ class StudentBookingController(
         operationId = "bookDropInClass",
         summary = "Book a drop-in class for a drop-in student (RF-09, RF-11, DI-44)",
         description = "The date must fall on the slot's weekday, be at most 3 months ahead, and the lesson " +
-            "must not have started. A drop-in booking never exceeds the slot's capacity.",
+            "must not have started. A drop-in booking never exceeds the slot's capacity. The response has the prepayment status: " +
+            "a new booking is NOT_PREPAID, which is a warning for the teacher and never blocks the booking (D-14, DI-125).",
     )
     @ApiResponses(
         ApiResponse(responseCode = "201", description = "The scheduled drop-in booking"),
@@ -105,7 +106,7 @@ class StudentBookingController(
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],
         ),
     )
-    fun bookDropInClass(@PathVariable id: Long, @RequestBody request: BookDropInClassRequest): BookingResponse =
+    fun bookDropInClass(@PathVariable id: Long, @RequestBody request: BookDropInClassRequest): DropInBookingResponse =
         bookDropInClass.book(id, request.slotId, request.lessonDate).toResponse()
 
     @PostMapping("/drop-in-bookings/{bookingId}/cancel")

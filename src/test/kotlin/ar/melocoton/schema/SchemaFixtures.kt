@@ -42,11 +42,11 @@ class SchemaFixtures(private val jdbc: JdbcTemplate) {
         "INSERT INTO slot (day_of_week, start_time, end_time) VALUES (2, '18:00', '20:00') RETURNING id",
     )
 
-    fun monthlyStudent(slotId: Long? = null): Long {
+    fun monthlyStudent(slotId: Long? = null, startDate: LocalDate = LocalDate.of(2026, 3, 1)): Long {
         val userId = user()
         jdbc.update(
             "INSERT INTO student (user_id, enrollment_type, fixed_slot_id, monthly_start_date) VALUES (?, 'MONTHLY', ?, ?)",
-            userId, slotId, LocalDate.of(2026, 3, 1),
+            userId, slotId, startDate,
         )
         return userId
     }

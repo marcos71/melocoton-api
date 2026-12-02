@@ -76,6 +76,9 @@ class SecurityConfig {
                 authorize(HttpMethod.POST, "/api/v1/bookings/*/record-attendance", hasAnyRole("LEAD_TEACHER", "ASSISTANT_TEACHER"))
                 authorize(HttpMethod.POST, "/api/v1/bookings/*/late-attendance", hasAnyRole("LEAD_TEACHER", "ASSISTANT_TEACHER"))
                 authorize("/api/v1/bookings/**", hasRole("LEAD_TEACHER"))
+                // Payment data is the lead teacher's alone (D-29, CP-22); the assistant teacher never sees it.
+                authorize("/api/v1/payments/**", hasRole("LEAD_TEACHER"))
+                authorize("/api/v1/payment-standings", hasRole("LEAD_TEACHER"))
                 authorize("/api/**", authenticated)
                 // Outside the API: Swagger UI, the OpenAPI document and Spring's error page.
                 authorize(anyRequest, permitAll)

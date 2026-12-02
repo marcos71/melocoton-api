@@ -11,13 +11,16 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -112,6 +115,74 @@ class TodayEndpointTest(
         assertThat(booking["pieces"][0].propertyNames()).containsExactlyInAnyOrder(
             "id", "name", "status", "pendingAction", "advanceTo",
         )
+    }
+
+    /** A Thursday slot for the payment tests; returns it with the bookings of one student per kind. */
+    private fun studentBooking(slotId: Long, studentId: Long, type: String = "FIXED") =
+        fixtures.booking(studentId, slotId, type = type, date = FixedClockTestConfig.TODAY)
+
+    private fun thursdaySlot(): Long = jdbc.queryForObject(
+        "INSERT INTO slot (day_of_week, start_time, end_time) VALUES (4, '11:00', '13:00') RETURNING id", Long::class.java,
+    )!!
+
+    private fun bookingOf(result: ResultActionsDsl, slotId: Long, studentId: Long): JsonNode =
+        lessonNode(result, slotId)["bookings"].values().single { it["student"]["id"].asLong() == studentId }
+
+    @Test
+    fun `DI93_theLeadTeacherSeesTheStandingOfMonthlyStudentsOnToday`() {
+        val slotId = thursdaySlot()
+        val lead = fixtures.user("LEAD_TEACHER")
+        val inArrears = fixtures.monthlyStudent(slotId, startDate = LocalDate.of(2026, 10, 1))
+        val upToDate = fixtures.monthlyStudent(slotId, startDate = LocalDate.of(2026, 11, 1))
+        val inactive = fixtures.monthlyStudent(slotId, startDate = LocalDate.of(2026, 10, 1))
+        val dropIn = fixtures.dropInStudent()
+        fixtures.monthlyPayment(upToDate, lead)
+        jdbc.update("UPDATE app_user SET active = false WHERE id = ?", inactive)
+        listOf(inArrears, upToDate, inactive).forEach { studentBooking(slotId, it) }
+        studentBooking(slotId, dropIn, type = "DROP_IN")
+
+        val result = today(tokenFor(Role.LEAD_TEACHER)).andExpect { status { isOk() } }
+
+        assertThat(bookingOf(result, slotId, inArrears)["paymentStanding"].asString()).isEqualTo("IN_ARREARS")
+        assertThat(bookingOf(result, slotId, upToDate)["paymentStanding"].asString()).isEqualTo("UP_TO_DATE")
+        assertThat(bookingOf(result, slotId, inactive).has("paymentStanding")).isFalse()
+        assertThat(bookingOf(result, slotId, dropIn).has("paymentStanding")).isFalse()
+    }
+
+    @Test
+    fun `DI93_D29_theAssistantTeacherGetsNoPaymentStandingOnToday`() {
+        val slotId = thursdaySlot()
+        studentBooking(slotId, fixtures.monthlyStudent(slotId, startDate = LocalDate.of(2026, 10, 1)))
+        studentBooking(slotId, fixtures.dropInStudent(), type = "DROP_IN")
+
+        val result = today(tokenFor(Role.ASSISTANT_TEACHER)).andExpect { status { isOk() } }
+
+        val bookings = json.readTree(result.andReturn().response.contentAsString)["lessons"].values().flatMap { it["bookings"].values() }
+        assertThat(bookings).isNotEmpty
+        assertThat(bookings.none { it.has("paymentStanding") }).isTrue()
+    }
+
+    @Test
+    fun `RN11_aDropInPaidThroughTheApiShowsPrepaidOnToday`() {
+        val slotId = thursdaySlot()
+        val dropIn = fixtures.dropInStudent()
+        val booking = studentBooking(slotId, dropIn, type = "DROP_IN")
+        val lead = tokenFor(Role.LEAD_TEACHER)
+        val body = mapOf(
+            "studentId" to dropIn, "concept" to "DROP_IN_CLASS", "bookingId" to booking,
+            "amount" to 12000, "paidOn" to "2026-11-19", "method" to "CASH",
+        )
+        assertThat(bookingOf(today(lead), slotId, dropIn)["prepaymentStatus"].asString()).isEqualTo("NOT_PREPAID")
+
+        mvc.post("/api/v1/payments") {
+            header(HttpHeaders.AUTHORIZATION, "Bearer $lead")
+            contentType = MediaType.APPLICATION_JSON
+            content = json.writeValueAsString(body)
+        }.andExpect { status { isCreated() } }
+
+        assertThat(bookingOf(today(lead), slotId, dropIn)["prepaymentStatus"].asString()).isEqualTo("PREPAID")
+        assertThat(bookingOf(today(tokenFor(Role.ASSISTANT_TEACHER)), slotId, dropIn)["prepaymentStatus"].asString())
+            .isEqualTo("PREPAID")
     }
 
     @Test

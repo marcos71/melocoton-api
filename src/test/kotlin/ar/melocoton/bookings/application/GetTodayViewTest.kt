@@ -8,9 +8,12 @@ import ar.melocoton.bookings.domain.BookingStatus
 import ar.melocoton.bookings.domain.BookingType
 import ar.melocoton.bookings.domain.LessonPhase
 import ar.melocoton.bookings.domain.PrepaymentStatus
+import ar.melocoton.payments.application.port.PaymentQueries
 import ar.melocoton.pieces.domain.PendingAction
 import ar.melocoton.pieces.domain.PieceStatus
 import ar.melocoton.schema.SchemaFixtures
+import ar.melocoton.settings.application.port.SettingsRepository
+import ar.melocoton.shared.domain.Role
 import ar.melocoton.shared.domain.WorkshopTime
 import ar.melocoton.slots.application.port.SlotRepository
 import org.assertj.core.api.Assertions.assertThat
@@ -35,6 +38,8 @@ class GetTodayViewTest(
     @Autowired private val slots: SlotRepository,
     @Autowired private val queries: TodayQueries,
     @Autowired private val bookings: BookingRepository,
+    @Autowired private val payments: PaymentQueries,
+    @Autowired private val settings: SettingsRepository,
     @Autowired private val jdbc: JdbcTemplate,
 ) {
     private val fixtures = SchemaFixtures(jdbc)
@@ -43,7 +48,7 @@ class GetTodayViewTest(
 
     private fun useCaseAt(time: String): GetTodayView {
         val instant = LocalDateTime.parse("${today}T$time").atZone(WorkshopTime.ZONE).toInstant()
-        return GetTodayView(slots, queries, Clock.fixed(instant, ZoneOffset.UTC))
+        return GetTodayView(slots, queries, payments, settings, Clock.fixed(instant, ZoneOffset.UTC))
     }
 
     private fun slot(day: Int = thursday, start: String = "18:00", end: String = "20:00"): Long = jdbc.queryForObject(
@@ -70,7 +75,7 @@ class GetTodayViewTest(
             cancellationReason = if (status == "CANCELLED") "STUDENT" else null,
         )
 
-    private fun lesson(time: String, slotId: Long): TodayLesson = useCaseAt(time).view().lessons.single { it.slotId == slotId }
+    private fun lesson(time: String, slotId: Long): TodayLesson = useCaseAt(time).view(Role.LEAD_TEACHER).lessons.single { it.slotId == slotId }
 
     @Test
     fun `RF41_lessonsOfTodayWithBookingsByType`() {
@@ -96,7 +101,7 @@ class GetTodayViewTest(
         val morning = slot(start = "08:00", end = "10:00")
         slot(day = 2)
 
-        val ids = useCaseAt("12:00").view().lessons.map { it.slotId }.filter { it == evening || it == morning }
+        val ids = useCaseAt("12:00").view(Role.LEAD_TEACHER).lessons.map { it.slotId }.filter { it == evening || it == morning }
 
         assertThat(ids).containsExactly(morning, evening)
     }
@@ -178,7 +183,7 @@ class GetTodayViewTest(
         deactivateEverySlot()
         val friday = slot(day = 5, start = "17:00", end = "19:00")
 
-        val view = useCaseAt("12:00").view()
+        val view = useCaseAt("12:00").view(Role.LEAD_TEACHER)
 
         assertThat(view.lessons).isEmpty()
         val next = checkNotNull(view.nextLesson)
@@ -190,7 +195,7 @@ class GetTodayViewTest(
     fun `RF43_noActiveSlotsHasNoNextLesson`() {
         deactivateEverySlot()
 
-        val view = useCaseAt("12:00").view()
+        val view = useCaseAt("12:00").view(Role.LEAD_TEACHER)
 
         assertThat(view.lessons).isEmpty()
         assertThat(view.nextLesson).isNull()
@@ -200,7 +205,7 @@ class GetTodayViewTest(
     fun `RF43_withLessonsTodayThereIsNoNextLesson`() {
         slot()
 
-        assertThat(useCaseAt("12:00").view().nextLesson).isNull()
+        assertThat(useCaseAt("12:00").view(Role.LEAD_TEACHER).nextLesson).isNull()
     }
 
     @Test

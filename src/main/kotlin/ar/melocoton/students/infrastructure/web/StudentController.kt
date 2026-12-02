@@ -126,7 +126,11 @@ class StudentController(
     ): List<StudentDirectoryEntryResponse> = listStudentDirectory.list(status).map { it.toResponse() }
 
     @GetMapping("/{id}")
-    @Operation(operationId = "getStudent", summary = "A student's profile (CU-02, DI-46)")
+    @Operation(
+        operationId = "getStudent",
+        summary = "A student's profile with the payment standing of a monthly student (CU-02, DI-46, RN-12)",
+        description = "paymentStanding and owedMonths are null and empty for a drop-in or an inactive student (DI-121, DI-122).",
+    )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "The student"),
         ApiResponse(

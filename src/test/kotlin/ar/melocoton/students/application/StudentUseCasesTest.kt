@@ -6,6 +6,9 @@ import ar.melocoton.auth.domain.EmailAlreadyUsed
 import ar.melocoton.auth.domain.NewAccount
 import ar.melocoton.auth.domain.UserAccount
 import ar.melocoton.bookings.domain.BookingType
+import ar.melocoton.payments.application.port.PaymentQueries
+import ar.melocoton.settings.application.port.SettingsRepository
+import ar.melocoton.settings.domain.Settings
 import ar.melocoton.shared.application.port.DomainEvents
 import ar.melocoton.shared.domain.Role
 import ar.melocoton.students.application.port.StudentProfile
@@ -45,6 +48,8 @@ class StudentUseCasesTest {
     private val students = mockk<StudentRepository>()
     private val queries = mockk<StudentQueries>()
     private val events = mockk<DomainEvents>()
+    private val payments = mockk<PaymentQueries>()
+    private val settings = mockk<SettingsRepository> { every { get() } returns Settings(makeupHorizonDays = 60, paymentDueDay = 10) }
 
     private fun account(name: String = "Lucía", phone: String = "1155550000") = UserAccount(
         id = 9, name = name, email = "lucia@test.local", phone = phone, role = Role.STUDENT,
@@ -166,6 +171,7 @@ class StudentUseCasesTest {
         fun lesson(id: Long, date: LocalDate, start: String) = UpcomingLesson(
             id, date, 1, date.dayOfWeek, LocalTime.parse(start), LocalTime.parse(start).plusHours(2), BookingType.FIXED,
         )
+        every { payments.findPayer(9) } returns null
         every { queries.findProfile(9) } returns profile()
         every { queries.findUpcomingLessons(9, today) } returns listOf(
             lesson(1, today, "18:00"),
@@ -173,7 +179,7 @@ class StudentUseCasesTest {
             lesson(3, today.plusDays(7), "18:00"),
         )
 
-        val result = GetStudent(queries, clock).get(9)
+        val result = GetStudent(queries, payments, settings, clock).get(9)
 
         assertThat(result.upcomingLessons.map { it.bookingId }).containsExactly(2, 3)
     }
@@ -182,7 +188,7 @@ class StudentUseCasesTest {
     fun `RF05_aMissingStudentIsNotFound`() {
         every { queries.findProfile(5) } returns null
 
-        assertThatThrownBy { GetStudent(queries, clock).get(5) }.isInstanceOf(StudentNotFound::class.java)
+        assertThatThrownBy { GetStudent(queries, payments, settings, clock).get(5) }.isInstanceOf(StudentNotFound::class.java)
     }
 
     @Test

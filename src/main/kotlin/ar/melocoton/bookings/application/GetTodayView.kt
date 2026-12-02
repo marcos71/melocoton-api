@@ -17,6 +17,11 @@ import ar.melocoton.bookings.domain.lessonPhase
 import ar.melocoton.bookings.domain.nextLessonAfter
 import ar.melocoton.bookings.domain.occupancyOf
 import ar.melocoton.bookings.domain.prepaymentStatusOf
+import ar.melocoton.payments.application.port.PaymentQueries
+import ar.melocoton.payments.domain.PaymentStanding
+import ar.melocoton.payments.domain.canSeePayments
+import ar.melocoton.settings.application.port.SettingsRepository
+import ar.melocoton.shared.domain.Role
 import ar.melocoton.shared.domain.WorkshopTime
 import ar.melocoton.slots.application.port.SlotRepository
 import ar.melocoton.slots.domain.Slot
@@ -24,6 +29,7 @@ import ar.melocoton.slots.domain.SlotStatusFilter
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 /**
@@ -37,10 +43,12 @@ import java.time.LocalDateTime
 class GetTodayView(
     private val slots: SlotRepository,
     private val queries: TodayQueries,
+    private val payments: PaymentQueries,
+    private val settings: SettingsRepository,
     private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
-    fun view(): TodayView {
+    fun view(viewer: Role): TodayView {
         val now = WorkshopTime.now(clock)
         val today = now.toLocalDate()
         val activeSlots = slots.findAll(SlotStatusFilter.ACTIVE)
@@ -52,7 +60,9 @@ class GetTodayView(
         val studentIds = bookingsBySlot.values.flatten().map { it.studentId }.distinct()
         val piecesByStudent = queries.findActivePieces(studentIds).groupBy { it.studentId }
 
-        val lessons = slotsToday.map { toLesson(it, bookingsBySlot[it.id].orEmpty(), piecesByStudent, now) }
+        val standings = standingsOf(viewer, studentIds, today)
+
+        val lessons = slotsToday.map { toLesson(it, bookingsBySlot[it.id].orEmpty(), piecesByStudent, standings, now) }
         val nextLesson = if (lessons.isEmpty()) nextLessonAfter(activeSlots.map { it.toSchedule() }, today) else null
         return TodayView(today, lessons, nextLesson)
     }
@@ -61,9 +71,10 @@ class GetTodayView(
         slot: Slot,
         rows: List<TodayBookingRow>,
         piecesByStudent: Map<Long, List<TodayPieceRow>>,
+        standings: Map<Long, PaymentStanding>,
         now: LocalDateTime,
     ): TodayLesson {
-        val bookings = rows.map { it.toBooking(slot, piecesByStudent[it.studentId].orEmpty(), now) }
+        val bookings = rows.map { it.toBooking(slot, piecesByStudent[it.studentId].orEmpty(), standings[it.studentId], now) }
         val lesson = lessonOf(
             slot.id, slot.dayOfWeek, slot.startTime, slot.endTime, Slot.CAPACITY, now.toLocalDate(),
             occupancyOf(bookings.map { it.status }), now,
@@ -82,7 +93,12 @@ class GetTodayView(
         )
     }
 
-    private fun TodayBookingRow.toBooking(slot: Slot, pieces: List<TodayPieceRow>, now: LocalDateTime): TodayBooking {
+    private fun TodayBookingRow.toBooking(
+        slot: Slot,
+        pieces: List<TodayPieceRow>,
+        paymentStanding: PaymentStanding?,
+        now: LocalDateTime,
+    ): TodayBooking {
         val effective = effectiveStatus(status, lessonDate, now)
         return TodayBooking(
             id = id,
@@ -91,8 +107,18 @@ class GetTodayView(
             allowedMarks = allowedAttendanceMarks(type, effective, lessonDate, slot.startTime, now),
             student = TodayStudent(studentId, studentName, studentPhone),
             prepaymentStatus = prepaymentStatusOf(type, prepaid),
+            paymentStanding = paymentStanding,
             pieces = pieces.map { it.toPiece() },
         )
+    }
+
+    /** Only whoever may see payments gets standings, read for every student of the day in one query (D-29, DI-93, DI-126). */
+    private fun standingsOf(viewer: Role, studentIds: List<Long>, today: LocalDate): Map<Long, PaymentStanding> {
+        if (!canSeePayments(viewer) || studentIds.isEmpty()) return emptyMap()
+        val paymentDueDay = settings.get().paymentDueDay
+        return payments.findMonthlyPayers(studentIds)
+            .mapNotNull { payer -> payer.standing(paymentDueDay, today)?.let { payer.studentId to it.standing } }
+            .toMap()
     }
 
     private fun TodayPieceRow.toPiece() = TodayPiece(id, name, status, status.pendingAction, status.next())

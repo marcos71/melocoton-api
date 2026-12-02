@@ -378,6 +378,20 @@ class StudentBookingEndpointTest(
     }
 
     @Test
+    fun `DI44_D14_bookingADropInWithoutPaymentReturnsNotPrepaidAndIsNotBlocked`() {
+        val slotId = slot()
+        val studentId = student(monthly = false)
+
+        book(studentId, slotId, "2026-11-24").andExpect {
+            status { isCreated() }
+            jsonPath("$.prepaymentStatus") { value("NOT_PREPAID") }
+        }
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM booking WHERE student_id = ?", Int::class.java, studentId)).isEqualTo(1)
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payment WHERE student_id = ?", Int::class.java, studentId)).isZero()
+    }
+
+    @Test
     fun `RF09_aMonthlyStudentCannotBookADropInClass`() {
         book(student(), slot(), "2026-11-24")
             .isError(409, "enrollment_type_mismatch", "La clase suelta es solo para alumnos de clase suelta.")

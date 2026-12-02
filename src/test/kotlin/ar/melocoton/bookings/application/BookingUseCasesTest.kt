@@ -4,6 +4,7 @@ import ar.melocoton.bookings.application.port.BookingRepository
 import ar.melocoton.bookings.domain.Booking
 import ar.melocoton.bookings.domain.BookingStatus
 import ar.melocoton.bookings.domain.BookingType
+import ar.melocoton.bookings.domain.PrepaymentStatus
 import ar.melocoton.bookings.domain.CancellationReason
 import ar.melocoton.bookings.domain.CapacityFull
 import ar.melocoton.settings.application.port.SettingsRepository
@@ -44,7 +45,7 @@ class BookingUseCasesTest {
     private val students = mockk<StudentRepository>()
     private val slots = mockk<SlotRepository>()
     private val bookings = mockk<BookingRepository>(relaxed = true)
-    private val settings = mockk<SettingsRepository> { every { get() } returns Settings(makeupHorizonDays = 60) }
+    private val settings = mockk<SettingsRepository> { every { get() } returns Settings(makeupHorizonDays = 60, paymentDueDay = 10) }
 
     private fun slot(id: Long, active: Boolean = true) =
         Slot(id, DayOfWeek.TUESDAY, LocalTime.of(18, 0), LocalTime.of(20, 0), active)
@@ -220,7 +221,8 @@ class BookingUseCasesTest {
 
         val result = BookDropInClass(students, slots, bookings, clock).book(1, 4, LocalDate.of(2026, 12, 1))
 
-        assertThat(result).isSameAs(created)
+        assertThat(result.booking).isSameAs(created)
+        assertThat(result.prepaymentStatus).isEqualTo(PrepaymentStatus.NOT_PREPAID)
     }
 
     // ---- CancelDropInClass ----
