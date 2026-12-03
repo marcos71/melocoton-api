@@ -252,12 +252,16 @@ class ResolveMakeupRequestEndpointTest(
     }
 
     @Test
-    fun `CU08_detailShowsFreeSpotsAndTheStandingWithoutBlocking`() {
-        val request = pendingRequest(student(paidNovember = false))
+    fun `CU08_detailShowsTheStudentFreeSpotsAndTheStandingWithoutBlocking`() {
+        val studentId = student(paidNovember = false)
+        jdbc.update("UPDATE app_user SET name = ? WHERE id = ?", "Ana Perez", studentId)
+        val request = pendingRequest(studentId)
 
         api.get(lead, "/makeup-requests/$request").andExpect {
             status { isOk() }
             jsonPath("$.request.status") { value("PENDING") }
+            jsonPath("$.student.id") { value(studentId) }
+            jsonPath("$.student.name") { value("Ana Perez") }
             jsonPath("$.freeSpots") { value(12) }
             jsonPath("$.standing.standing") { value("IN_ARREARS") }
             jsonPath("$.standing.owedMonths[0]") { value("2026-11") }

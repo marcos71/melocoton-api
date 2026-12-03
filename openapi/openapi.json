@@ -5329,9 +5329,12 @@
             }, {
               "type" : "null"
             } ]
+          },
+          "student" : {
+            "$ref" : "#/components/schemas/RequestStudentResponse"
           }
         },
-        "required" : [ "freeSpots", "request" ]
+        "required" : [ "freeSpots", "request", "student" ]
       },
       "MakeupRequestResponse" : {
         "type" : "object",
@@ -6309,9 +6312,13 @@
         "type" : "object",
         "properties" : {
           "owedMonths" : {
-            "type" : "string",
-            "description" : "Months owed, as yyyy-MM",
-            "example" : [ "2026-10" ]
+            "type" : "array",
+            "description" : "Months owed, oldest first; empty when up to date",
+            "items" : {
+              "type" : "string",
+              "example" : "2026-10",
+              "pattern" : "^\\d{4}-\\d{2}$"
+            }
           },
           "standing" : {
             "type" : "string",
@@ -6319,6 +6326,19 @@
           }
         },
         "required" : [ "owedMonths", "standing" ]
+      },
+      "RequestStudentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ]
       },
       "RequestedLessonResponse" : {
         "type" : "object",

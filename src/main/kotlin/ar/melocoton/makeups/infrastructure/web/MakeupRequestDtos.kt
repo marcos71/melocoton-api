@@ -6,6 +6,7 @@ import ar.melocoton.makeups.domain.MakeupRequestStatus
 import ar.melocoton.makeups.domain.RequestCloseReason
 import ar.melocoton.payments.domain.PaymentStanding
 import ar.melocoton.shared.domain.WorkshopTime
+import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.time.LocalDate
@@ -85,13 +86,17 @@ class CounterProposeMakeupRequest(
 /** The student's payment standing next to a request: information, not a block (RN-13). */
 data class RequestStandingResponse(
     val standing: PaymentStanding,
-    @field:Schema(type = "array", example = "[\"2026-10\"]", description = "Months owed, as yyyy-MM")
+    @field:ArraySchema(schema = Schema(type = "string", pattern = "^\\d{4}-\\d{2}$", example = "2026-10"), arraySchema = Schema(description = "Months owed, oldest first; empty when up to date"))
     val owedMonths: List<YearMonth>,
 )
+
+/** The student who made the request. */
+data class RequestStudentResponse(val id: Long, val name: String)
 
 /** A request with the places left in the lesson it would book and the student's standing. */
 data class MakeupRequestDetailResponse(
     val request: MakeupRequestResponse,
+    val student: RequestStudentResponse,
     val freeSpots: Int,
     @field:Schema(description = "Null when the student has no monthly fee")
     val standing: RequestStandingResponse?,
@@ -99,6 +104,7 @@ data class MakeupRequestDetailResponse(
 
 fun MakeupRequestDetail.toResponse() = MakeupRequestDetailResponse(
     request = request.toResponse(),
+    student = RequestStudentResponse(request.row.request.studentId, request.row.studentName),
     freeSpots = freeSpots,
     standing = standing?.let { RequestStandingResponse(it.standing, it.owedMonths) },
 )
