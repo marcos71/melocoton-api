@@ -100,8 +100,7 @@ class BookingController(
         ApiResponse(
             responseCode = "409",
             description = "late_attendance_window_closed: the lesson is older than 30 days. " +
-                "status_conflict: the booking is not unrecorded (already marked, cancelled, or its day has not closed yet). " +
-                "attendance_correction_blocked: make-up bookings, not supported yet",
+                "status_conflict: the booking is not unrecorded (already marked, cancelled, or its day has not closed yet)",
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],
         ),
     )

@@ -17,8 +17,10 @@ data class JobResult(val affected: Int, val ranAt: Instant)
  * closed becomes unrecorded. It covers previous days left pending too, which the catalog requires, so a
  * missed run is made up by the next one.
  *
- * It is idempotent, so the 15-minute timer of iteration 7 may call it as well. Iteration 6 adds the D-37
- * consequence for make-ups in the same transaction.
+ * In the same transaction, a make-up left unrecorded consumes its month's entitlement and the student's
+ * recoverable absences of that month are lost (D-37). `affected` counts both kinds of change.
+ *
+ * It is idempotent, so the 15-minute timer of iteration 7 may call it as well.
  */
 @Service
 class CloseAttendance(
@@ -30,6 +32,8 @@ class CloseAttendance(
     fun close(): JobResult {
         val ranAt = clock.instant()
         val now = LocalDateTime.ofInstant(ranAt, WorkshopTime.ZONE)
-        return JobResult(bookings.markUnrecorded(lastClosedLessonDate(now)), ranAt)
+        val unrecorded = bookings.markUnrecorded(lastClosedLessonDate(now))
+        val settled = bookings.settleUnrecordedMakeups()
+        return JobResult(unrecorded + settled, ranAt)
     }
 }

@@ -17,6 +17,9 @@ class Booking(
     cancellationReason: CancellationReason?,
     attendanceRecordedBy: Long? = null,
     attendanceRecordedAt: Instant? = null,
+    /** For a make-up, the absent booking it makes up. */
+    val originalBookingId: Long? = null,
+    lateCancellation: Boolean = false,
 ) {
     var status: BookingStatus = status
         private set
@@ -79,6 +82,10 @@ class Booking(
         attendanceRecordedAt = recordedAt
     }
 
+    /** True when a make-up was cancelled less than 24 hours before the lesson (RN-08). */
+    var lateCancellation: Boolean = lateCancellation
+        private set
+
     private fun requirePlaceUnlessFixed(capacity: Int, occupancy: Int) {
         if (type != BookingType.FIXED) requireFreePlace(capacity, occupancy)
     }
@@ -100,7 +107,61 @@ class Booking(
         status = BookingStatus.CANCELLED
         cancellationReason = CancellationReason.TEACHER
     }
+
+    /** @throws BookingNotFound the booking belongs to another student */
+    fun requireOwnedBy(studentId: Long) {
+        if (this.studentId != studentId) throw BookingNotFound()
+    }
+
+    /**
+     * The student cancels a scheduled make-up (RF-18, RN-08). Cancelling less than 24 hours before the lesson
+     * needs the student's confirmation, and then the month's make-up is not returned.
+     *
+     * @param slotStartTime start time of the booking's slot
+     * @param now in the workshop's time zone
+     * @return true when the month's entitlement is restored
+     * @throws BookingStatusConflict the booking is not a scheduled make-up
+     * @throws LessonAlreadyStarted the lesson has started
+     * @throws LateCancellationNotConfirmed it is a late cancellation and [acceptLateCancellation] is false
+     */
+    fun cancelMakeup(
+        reason: CancellationReason,
+        slotStartTime: LocalTime,
+        acceptLateCancellation: Boolean,
+        now: LocalDateTime,
+    ): Boolean {
+        if (type != BookingType.MAKEUP || status != BookingStatus.SCHEDULED) {
+            throw BookingStatusConflict("Solo se puede cancelar una recuperación programada.")
+        }
+        if (lessonHasStarted(lessonDate, slotStartTime, now)) throw LessonAlreadyStarted()
+        val late = isLateCancellation(lessonDate, slotStartTime, now)
+        if (late && !acceptLateCancellation) throw LateCancellationNotConfirmed()
+        status = BookingStatus.CANCELLED
+        cancellationReason = reason
+        lateCancellation = late
+        return !late
+    }
+
+    /**
+     * Called on the original absence once its make-up has a result (RN-10, D-37, DI-106). A late Presente
+     * reverts a Not recoverable absence to Made up.
+     *
+     * @return true when the make-up consumed the entitlement of the original's month
+     */
+    fun applyMakeupResult(makeup: Booking): Boolean {
+        require(makeup.originalBookingId == id) { "Booking ${makeup.id} is not a make-up of booking $id" }
+        val resolved = when (makeup.status) {
+            BookingStatus.PRESENT -> BookingStatus.MADE_UP
+            BookingStatus.ABSENT, BookingStatus.UNRECORDED -> BookingStatus.NOT_RECOVERABLE
+            BookingStatus.CANCELLED -> if (makeup.lateCancellation) BookingStatus.NOT_RECOVERABLE else null
+            else -> null
+        } ?: return false
+        if (status in RESOLVABLE_ABSENCES) status = resolved
+        return true
+    }
 }
+
+private val RESOLVABLE_ABSENCES = setOf(BookingStatus.ABSENT_RECOVERABLE, BookingStatus.NOT_RECOVERABLE)
 
 /** What a student already has booked in a lesson, to decide which fixed bookings are missing. */
 data class ExistingBooking(

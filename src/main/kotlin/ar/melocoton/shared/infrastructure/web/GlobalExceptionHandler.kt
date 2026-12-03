@@ -117,4 +117,5 @@ fun BusinessErrorKind.httpStatus(): HttpStatus = when (this) {
     BusinessErrorKind.NOT_FOUND -> HttpStatus.NOT_FOUND
     BusinessErrorKind.CONFLICT -> HttpStatus.CONFLICT
     BusinessErrorKind.LIMIT_REACHED -> HttpStatus.TOO_MANY_REQUESTS
+    BusinessErrorKind.FORBIDDEN -> HttpStatus.FORBIDDEN
 }

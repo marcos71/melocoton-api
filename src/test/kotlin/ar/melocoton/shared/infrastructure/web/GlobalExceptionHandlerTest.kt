@@ -69,6 +69,7 @@ class GlobalExceptionHandlerTest(
                 BusinessErrorKind.NOT_FOUND to HttpStatus.NOT_FOUND,
                 BusinessErrorKind.CONFLICT to HttpStatus.CONFLICT,
                 BusinessErrorKind.LIMIT_REACHED to HttpStatus.TOO_MANY_REQUESTS,
+                BusinessErrorKind.FORBIDDEN to HttpStatus.FORBIDDEN,
             ),
         )
     }

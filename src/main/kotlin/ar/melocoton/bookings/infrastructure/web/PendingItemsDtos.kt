@@ -1,19 +1,24 @@
 package ar.melocoton.bookings.infrastructure.web
 
 import ar.melocoton.bookings.application.port.PendingItems
+import ar.melocoton.bookings.application.port.PendingMakeupRequest
 import ar.melocoton.bookings.application.port.UnrecordedBookingRow
+import ar.melocoton.payments.domain.PaymentStanding
 import io.swagger.v3.oas.annotations.media.Schema
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 
 /**
- * The Pendientes screen (DI-94). Each group is a named property: later groups (makeup and withdrawal
- * requests, lead teacher only) are added as nullable properties omitted for the assistant teacher (DI-96).
+ * The Pendientes screen (DI-94). Each group is a named property; the make-up requests are the lead teacher's
+ * and come empty for the assistant teacher (DI-96, DI-154).
  */
 data class PendingItemsResponse(
     @field:Schema(description = "Sum of the counts of the groups present; the number of the Pendientes badge")
     val total: Int,
     val unrecordedBookings: UnrecordedBookingsGroup,
+    @field:Schema(description = "Make-up requests waiting for the lead teacher; always empty for the assistant teacher (DI-154)")
+    val makeupRequests: MakeupRequestsGroup,
 )
 
 data class UnrecordedBookingsGroup(
@@ -34,9 +39,44 @@ data class UnrecordedBookingItem(
     val student: StudentContactResponse,
 )
 
+data class MakeupRequestsGroup(
+    val count: Int,
+    @field:Schema(description = "Effectively pending requests, the soonest requested lesson first (DI-140)")
+    val items: List<PendingMakeupRequestItem>,
+)
+
+data class PendingRequestStudent(val id: Long, val name: String)
+
+data class PendingRequestOriginal(
+    val bookingId: Long,
+    @field:Schema(type = "string", format = "date")
+    val lessonDate: LocalDate,
+)
+
+data class PendingRequestTarget(
+    val slotId: Long,
+    @field:Schema(type = "string", format = "date")
+    val lessonDate: LocalDate,
+    @field:Schema(type = "string", example = "18:00", description = "HH:mm")
+    val startTime: LocalTime,
+    @field:Schema(type = "string", example = "20:00", description = "HH:mm")
+    val endTime: LocalTime,
+)
+
+data class PendingMakeupRequestItem(
+    val id: Long,
+    val student: PendingRequestStudent,
+    val createdAt: Instant,
+    val original: PendingRequestOriginal,
+    val target: PendingRequestTarget,
+    @field:Schema(description = "Information only (RN-13); null when the student has no monthly fee")
+    val paymentStanding: PaymentStanding?,
+)
+
 fun PendingItems.toResponse() = PendingItemsResponse(
     total = total,
     unrecordedBookings = UnrecordedBookingsGroup(unrecordedBookings.size, unrecordedBookings.map { it.toItem() }),
+    makeupRequests = MakeupRequestsGroup(makeupRequests.size, makeupRequests.map { it.toItem() }),
 )
 
 private fun UnrecordedBookingRow.toItem() = UnrecordedBookingItem(
@@ -47,3 +87,18 @@ private fun UnrecordedBookingRow.toItem() = UnrecordedBookingItem(
     endTime = endTime,
     student = StudentContactResponse(studentId, studentName, studentPhone),
 )
+
+private fun PendingMakeupRequest.toItem(): PendingMakeupRequestItem {
+    val row = request
+    val stored = row.request
+    return PendingMakeupRequestItem(
+        id = stored.id,
+        student = PendingRequestStudent(stored.studentId, row.studentName),
+        createdAt = stored.createdAt,
+        original = PendingRequestOriginal(stored.originalBookingId, row.originalLessonDate),
+        target = PendingRequestTarget(
+            stored.targetSlotId, stored.targetDate, stored.targetStartsAt.toLocalTime(), row.targetEndTime,
+        ),
+        paymentStanding = paymentStanding,
+    )
+}

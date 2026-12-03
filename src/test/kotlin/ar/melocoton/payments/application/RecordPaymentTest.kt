@@ -48,7 +48,7 @@ class RecordPaymentTest {
     private val students = mockk<StudentRepository>()
     private val payments = mockk<PaymentRepository>()
     private val queries = mockk<PaymentQueries>()
-    private val settings = mockk<SettingsRepository> { every { get() } returns Settings(makeupHorizonDays = 60, paymentDueDay = 10) }
+    private val settings = mockk<SettingsRepository> { every { get() } returns Settings(makeupHorizonDays = 60, paymentDueDay = 10, absenceMaxAgeMonths = 3, counterProposalTtlHours = 24) }
 
     private val recordPayment = RecordPayment(students, payments, queries, settings, clock)
 

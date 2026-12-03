@@ -46,3 +46,20 @@ fun fixedBookingDates(
         .filter { it !in taken }
         .toList()
 }
+
+/**
+ * DI-165, RN-18: the dates in [from]..[until] on which the student will get a fixed booking that does not
+ * exist yet, by the same rule the rolling window applies (see [fixedBookingDates]). A make-up must not land on them.
+ */
+fun projectedFixedLessonDates(
+    slotDay: DayOfWeek,
+    slotStartTime: LocalTime,
+    monthlyStartDate: LocalDate,
+    now: LocalDateTime,
+    from: LocalDate,
+    until: LocalDate,
+    existing: Collection<ExistingBooking>,
+): Set<LocalDate> =
+    fixedBookingDates(slotDay, slotStartTime, monthlyStartDate, now, windowEnd = until, existing)
+        .filter { it >= from }
+        .toSet()

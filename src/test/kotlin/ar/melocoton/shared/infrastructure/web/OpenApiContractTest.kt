@@ -93,7 +93,7 @@ class OpenApiContractTest(@Autowired private val mvc: MockMvc) {
     @Test
     fun `owedMonths is an array of year-month strings in every schema that has it`() {
         val schemas = json.readTree(rawContract()).get("components").get("schemas")
-        val owners = listOf("PaymentStandingResponse", "RecordedPaymentResponse", "StudentPaymentsResponse", "StudentProfileResponse")
+        val owners = listOf("PaymentStandingResponse", "RecordedPaymentResponse", "RequestStandingResponse", "StudentPaymentsResponse", "StudentProfileResponse")
 
         owners.forEach { schema ->
             val owedMonths = schemas.get(schema).get("properties").get("owedMonths")

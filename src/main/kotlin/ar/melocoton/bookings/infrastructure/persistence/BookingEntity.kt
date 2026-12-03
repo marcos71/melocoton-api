@@ -15,7 +15,7 @@ import jakarta.persistence.Table
 import java.time.Instant
 import java.time.LocalDate
 
-/** Row of `booking` (V1). Only this adapter knows JPA (DI-04). */
+/** Row of `booking` (V1, V9). Only this adapter knows JPA (DI-04). */
 @Entity
 @Table(name = "booking")
 class BookingEntity(
@@ -52,6 +52,9 @@ class BookingEntity(
 
     @Column(name = "attendance_recorded_at")
     var attendanceRecordedAt: Instant?,
+
+    @Column(name = "late_cancellation")
+    var lateCancellation: Boolean = false,
 )
 
 fun BookingEntity.toDomain() = Booking(
@@ -64,4 +67,6 @@ fun BookingEntity.toDomain() = Booking(
     cancellationReason = cancellationReason,
     attendanceRecordedBy = attendanceRecordedBy,
     attendanceRecordedAt = attendanceRecordedAt,
+    originalBookingId = originalBookingId,
+    lateCancellation = lateCancellation,
 )

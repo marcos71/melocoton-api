@@ -75,11 +75,23 @@ class LateAttendanceWindowClosed : BusinessRuleViolation(
     kind = BusinessErrorKind.CONFLICT,
 )
 
-/** A make-up's attendance cannot be corrected once recorded (D-16), nor recorded late yet (DI-106, until iteration 6). */
+/** A make-up's attendance cannot be corrected once recorded (D-16). */
 class AttendanceCorrectionBlocked(
     message: String = "La asistencia a una recuperación no se puede corregir.",
 ) : BusinessRuleViolation(
     code = "attendance_correction_blocked",
     message = message,
     kind = BusinessErrorKind.CONFLICT,
+)
+
+/** `details` of `late_cancellation_not_confirmed` (DI-22): the student has to confirm and send the request again. */
+data class LateCancellationDetails(val requiresConfirmation: Boolean)
+
+/** Cancelling a make-up less than 24 hours before it forfeits the month's make-up (RN-08, DI-22). */
+class LateCancellationNotConfirmed : BusinessRuleViolation(
+    code = "late_cancellation_not_confirmed",
+    message = "Faltan menos de 24 horas para la clase: si se cancela, la recuperación del mes no se devuelve " +
+        "y la ausencia queda No recuperable.",
+    kind = BusinessErrorKind.CONFLICT,
+    details = LateCancellationDetails(requiresConfirmation = true),
 )

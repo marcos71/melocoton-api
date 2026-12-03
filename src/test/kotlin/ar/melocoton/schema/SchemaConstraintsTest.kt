@@ -217,7 +217,8 @@ class SchemaConstraintsTest(@Autowired private val jdbc: JdbcTemplate) {
         val slot = f.slot()
         val student = f.monthlyStudent()
         val absence = f.booking(student, slot, status = "ABSENT_RECOVERABLE")
-        f.makeupRequest(student, absence, slot, status = "APPROVED")
+        val makeup = f.booking(student, slot, type = "MAKEUP", originalBookingId = absence, date = java.time.LocalDate.of(2026, 12, 15))
+        f.makeupRequest(student, absence, slot, status = "APPROVED", makeupBookingId = makeup)
         f.makeupRequest(student, absence, slot, status = "REJECTED")
         f.makeupRequest(student, absence, slot, status = "PENDING")
     }
@@ -228,6 +229,53 @@ class SchemaConstraintsTest(@Autowired private val jdbc: JdbcTemplate) {
         val student = f.monthlyStudent()
         val absence = f.booking(student, slot, status = "ABSENT_RECOVERABLE")
         assertFailsWithSqlState(CHECK_VIOLATION) { f.makeupRequest(student, absence, slot, status = "COUNTER_PROPOSED") }
+    }
+
+    // --- Make-up rules (iteration 6a) -----------------------------------------------------------
+
+    @Test
+    fun `DI145_lateCancellationOnlyOnACancelledMakeup`() {
+        val slot = f.slot()
+        val student = f.monthlyStudent()
+        val absence = f.booking(student, slot, status = "ABSENT_RECOVERABLE")
+        val date = java.time.LocalDate.of(2026, 12, 15)
+        f.booking(student, slot, type = "MAKEUP", status = "CANCELLED", originalBookingId = absence,
+            cancellationReason = "STUDENT", date = date, lateCancellation = true)
+        assertFailsWithSqlState(CHECK_VIOLATION) {
+            f.booking(student, slot, type = "MAKEUP", status = "SCHEDULED", originalBookingId = absence,
+                date = date.plusDays(7), lateCancellation = true)
+        }
+    }
+
+    @Test
+    fun `DI145_anApprovedRequestPointsToItsBooking`() {
+        val slot = f.slot()
+        val student = f.monthlyStudent()
+        val absence = f.booking(student, slot, status = "ABSENT_RECOVERABLE")
+        assertFailsWithSqlState(CHECK_VIOLATION) { f.makeupRequest(student, absence, slot, status = "APPROVED") }
+    }
+
+    @Test
+    fun `DI145_oneRequestPerMakeupBooking`() {
+        val slot = f.slot()
+        val student = f.monthlyStudent()
+        val absence = f.booking(student, slot, status = "ABSENT_RECOVERABLE")
+        val makeup = f.booking(student, slot, type = "MAKEUP", originalBookingId = absence, date = java.time.LocalDate.of(2026, 12, 15))
+        f.makeupRequest(student, absence, slot, status = "APPROVED", makeupBookingId = makeup)
+        assertFailsWithSqlState(UNIQUE_VIOLATION) {
+            f.makeupRequest(student, absence, slot, status = "APPROVED", makeupBookingId = makeup)
+        }
+    }
+
+    @Test
+    fun `DI143_targetUnavailableIsAValidCloseReason`() {
+        val slot = f.slot()
+        val student = f.monthlyStudent()
+        val absence = f.booking(student, slot, status = "ABSENT_RECOVERABLE")
+        val request = f.makeupRequest(student, absence, slot, status = "CANCELLED")
+        jdbc.update("UPDATE makeup_request SET close_reason = 'TARGET_UNAVAILABLE' WHERE id = ?", request)
+        assertThat(jdbc.queryForObject("SELECT close_reason FROM makeup_request WHERE id = ?", String::class.java, request))
+            .isEqualTo("TARGET_UNAVAILABLE")
     }
 
     // --- Pieces --------------------------------------------------------------------------------

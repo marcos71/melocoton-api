@@ -3,8 +3,13 @@ package ar.melocoton.bookings.application
 import ar.melocoton.bookings.application.port.BookingRepository
 import ar.melocoton.bookings.application.port.PendingItemsQueries
 import ar.melocoton.bookings.domain.AttendanceMark
+import ar.melocoton.makeups.application.port.MakeupRequestQueries
+import ar.melocoton.payments.application.port.PaymentQueries
 import ar.melocoton.schema.SchemaFixtures
+import ar.melocoton.settings.application.port.SettingsRepository
+import ar.melocoton.shared.domain.Role
 import ar.melocoton.shared.domain.WorkshopTime
+import ar.melocoton.students.application.port.StudentRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -25,6 +30,10 @@ import java.time.ZoneOffset
 class ListPendingItemsTest(
     @Autowired private val queries: PendingItemsQueries,
     @Autowired private val bookings: BookingRepository,
+    @Autowired private val students: StudentRepository,
+    @Autowired private val makeupQueries: MakeupRequestQueries,
+    @Autowired private val payments: PaymentQueries,
+    @Autowired private val settings: SettingsRepository,
     @Autowired private val jdbc: JdbcTemplate,
 ) {
     private val fixtures = SchemaFixtures(jdbc)
@@ -35,7 +44,7 @@ class ListPendingItemsTest(
         return Clock.fixed(instant, ZoneOffset.UTC)
     }
 
-    private fun useCaseAt(time: String) = ListPendingItems(queries, useCaseClockAt(time))
+    private fun useCaseAt(time: String) = ListPendingItems(queries, makeupQueries, payments, settings, useCaseClockAt(time))
 
     private fun slot(start: String = "18:00", end: String = "20:00"): Long = jdbc.queryForObject(
         "INSERT INTO slot (day_of_week, start_time, end_time) VALUES (2, ?::time, ?::time) RETURNING id",
@@ -51,7 +60,7 @@ class ListPendingItemsTest(
         )
     }
 
-    private fun bookingIds(time: String) = useCaseAt(time).list().unrecordedBookings.map { it.bookingId }
+    private fun bookingIds(time: String) = useCaseAt(time).list(Role.LEAD_TEACHER).unrecordedBookings.map { it.bookingId }
 
     @Test
     fun `DI95_unrecordedOfTheLastThirtyDaysNewestFirst`() {
@@ -100,13 +109,13 @@ class ListPendingItemsTest(
         val slotId = slot()
         val marked = book(slotId, today.minusDays(1), "UNRECORDED")
         val other = book(slotId, today.minusDays(2), "UNRECORDED")
-        val before = useCaseAt("12:00").list()
+        val before = useCaseAt("12:00").list(Role.LEAD_TEACHER)
         assertThat(before.unrecordedBookings.map { it.bookingId }).containsExactly(marked, other)
         assertThat(before.total).isEqualTo(2)
 
-        RecordLateAttendance(bookings, useCaseClockAt("12:00")).record(marked, AttendanceMark.PRESENT, fixtures.user("LEAD_TEACHER"))
+        RecordLateAttendance(students, bookings, useCaseClockAt("12:00")).record(marked, AttendanceMark.PRESENT, fixtures.user("LEAD_TEACHER"))
 
-        val after = useCaseAt("12:00").list()
+        val after = useCaseAt("12:00").list(Role.LEAD_TEACHER)
         assertThat(after.unrecordedBookings.map { it.bookingId }).containsExactly(other)
         assertThat(after.total).isEqualTo(1)
     }
@@ -117,9 +126,45 @@ class ListPendingItemsTest(
         book(slotId, today.minusDays(1), "UNRECORDED")
         book(slotId, today.minusDays(3), "SCHEDULED")
 
-        val items = useCaseAt("12:00").list()
+        val items = useCaseAt("12:00").list(Role.LEAD_TEACHER)
 
         assertThat(items.total).isEqualTo(2)
         assertThat(items.unrecordedBookings).hasSize(2)
+    }
+
+    private fun pendingRequest(targetSlot: Long, targetDate: LocalDate, status: String = "PENDING", expiresAt: java.time.OffsetDateTime? = null): Long {
+        val student = fixtures.monthlyStudent(targetSlot)
+        val absence = fixtures.booking(student, targetSlot, status = "ABSENT_RECOVERABLE", date = today.minusDays(20))
+        return fixtures.makeupRequest(
+            student, absence, targetSlot, status = status, targetDate = targetDate,
+            proposedSlotId = if (status == "COUNTER_PROPOSED") targetSlot else null,
+            proposedDate = if (status == "COUNTER_PROPOSED") targetDate else null,
+            expiresAt = expiresAt,
+        )
+    }
+
+    @Test
+    fun `DI140_pendingItemsListMakeupRequestsSoonestFirst`() {
+        val slotId = slot()
+        val later = pendingRequest(slotId, today.plusDays(14))
+        val sooner = pendingRequest(slotId, today.plusDays(7))
+        val started = pendingRequest(slotId, today.minusDays(1))
+        val counterProposed = pendingRequest(
+            slotId, today.plusDays(3), status = "COUNTER_PROPOSED",
+            expiresAt = today.plusDays(2).atStartOfDay(WorkshopTime.ZONE).toOffsetDateTime(),
+        )
+
+        val ids = useCaseAt("12:00").list(Role.LEAD_TEACHER).makeupRequests.map { it.request.request.id }
+
+        assertThat(ids.filter { it in setOf(later, sooner, started, counterProposed) }).containsExactly(sooner, later)
+    }
+
+    @Test
+    fun `DI154_assistantTeacherSeesNoMakeupRequests`() {
+        pendingRequest(slot(), today.plusDays(7))
+
+        val items = useCaseAt("12:00").list(Role.ASSISTANT_TEACHER)
+
+        assertThat(items.makeupRequests).isEmpty()
     }
 }

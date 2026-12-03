@@ -8,12 +8,15 @@ import ar.melocoton.bookings.domain.BookingType
 import ar.melocoton.bookings.domain.CancellationReason
 import ar.melocoton.bookings.domain.ExistingBooking
 import ar.melocoton.bookings.domain.LessonKey
+import ar.melocoton.bookings.domain.MakeupRecord
+import ar.melocoton.shared.infrastructure.persistence.violatesUniqueIndex
+import jakarta.persistence.EntityManager
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
-import java.sql.SQLException
 import java.time.LocalDate
+import java.time.YearMonth
 
 /**
  * Adapter of [BookingRepository]. Entity reads and single-row writes go through JPA; the bulk
@@ -24,6 +27,7 @@ import java.time.LocalDate
 class BookingRepositoryJpa(
     private val jpa: BookingJpaRepository,
     private val jdbc: JdbcTemplate,
+    private val entityManager: EntityManager,
 ) : BookingRepository {
 
     override fun occupancyByLessonDate(slotId: Long, fromDate: LocalDate): Map<LocalDate, Int> =
@@ -64,26 +68,42 @@ class BookingRepositoryJpa(
         jpa.findStudentBookings(studentId, slotId, fromDate, toDate)
             .map { ExistingBooking(it.lessonDate, it.status, it.cancellationReason) }
 
-    override fun createDropIn(studentId: Long, slotId: Long, lessonDate: LocalDate): Booking {
-        val entity = BookingEntity(
-            studentId = studentId,
-            slotId = slotId,
-            lessonDate = lessonDate,
-            type = BookingType.DROP_IN,
-            status = BookingStatus.SCHEDULED,
-            originalBookingId = null,
-            cancellationReason = null,
-            attendanceRecordedBy = null,
-            attendanceRecordedAt = null,
-        )
-        try {
-            return jpa.saveAndFlush(entity).toDomain()
-        } catch (e: DataIntegrityViolationException) {
-            // The code checks first; the unique index is the last barrier (DI-41).
-            if (e.violates(ACTIVE_BOOKING_INDEX)) throw AlreadyBooked()
-            throw e
-        }
-    }
+    override fun createDropIn(studentId: Long, slotId: Long, lessonDate: LocalDate): Booking =
+        createScheduled(studentId, slotId, lessonDate, BookingType.DROP_IN, originalBookingId = null)
+
+    override fun createMakeup(studentId: Long, slotId: Long, lessonDate: LocalDate, originalBookingId: Long): Booking =
+        createScheduled(studentId, slotId, lessonDate, BookingType.MAKEUP, originalBookingId)
+
+    override fun findMakeupRecords(studentId: Long): List<MakeupRecord> = jdbc.query(
+        """SELECT m.id, m.original_booking_id, o.lesson_date AS original_lesson_date, m.lesson_date, m.status,
+                  m.late_cancellation
+           FROM booking m
+           JOIN booking o ON o.id = m.original_booking_id
+           WHERE m.student_id = ? AND m.type = ?""",
+        { rs, _ ->
+            MakeupRecord(
+                bookingId = rs.getLong("id"),
+                originalBookingId = rs.getLong("original_booking_id"),
+                originalLessonDate = rs.getObject("original_lesson_date", LocalDate::class.java),
+                lessonDate = rs.getObject("lesson_date", LocalDate::class.java),
+                status = BookingStatus.valueOf(rs.getString("status")),
+                lateCancellation = rs.getBoolean("late_cancellation"),
+            )
+        },
+        studentId, BookingType.MAKEUP.name,
+    )
+
+    override fun findRecoverableAbsences(studentId: Long): List<Booking> =
+        jpa.findByStudentIdAndTypeAndStatus(studentId, BookingType.FIXED, BookingStatus.ABSENT_RECOVERABLE)
+            .map { it.toDomain() }
+
+    override fun findFixedAbsences(studentId: Long): List<Booking> =
+        jpa.findByStudentIdAndTypeAndStatusIn(
+            studentId, BookingType.FIXED, listOf(BookingStatus.ABSENT_RECOVERABLE, BookingStatus.NOT_RECOVERABLE),
+        ).map { it.toDomain() }
+
+    override fun activeLessonDates(studentId: Long, fromDate: LocalDate, toDate: LocalDate): Set<LocalDate> =
+        jpa.findLessonDates(studentId, fromDate, toDate, ACTIVE_STATUSES).toSet()
 
     override fun insertFixedIfAbsent(studentId: Long, slotId: Long, lessonDates: Collection<LocalDate>): Int {
         if (lessonDates.isEmpty()) return 0
@@ -119,6 +139,40 @@ class BookingRepositoryJpa(
             BookingStatus.UNRECORDED.name, BookingStatus.SCHEDULED.name, lastClosedDate,
         )
 
+    override fun markNotRecoverableInMonth(studentId: Long, month: YearMonth): Int =
+        // Same locking discipline as markUnrecorded: id order, and the status predicate is re-checked after a wait.
+        jdbc.update(
+            """UPDATE booking SET status = ? WHERE id IN (
+                   SELECT id FROM booking
+                   WHERE student_id = ? AND type = ? AND status = ? AND lesson_date >= ? AND lesson_date < ?
+                   ORDER BY id FOR UPDATE)""",
+            BookingStatus.NOT_RECOVERABLE.name, studentId, BookingType.FIXED.name,
+            BookingStatus.ABSENT_RECOVERABLE.name, month.atDay(1), month.plusMonths(1).atDay(1),
+        )
+
+    override fun settleUnrecordedMakeups(): Int =
+        // The month of an entitlement is the month of the absence a make-up makes up (RN-01), not of the make-up.
+        jdbc.update(
+            """UPDATE booking SET status = ? WHERE id IN (
+                   SELECT a.id FROM booking a
+                   WHERE a.type = ? AND a.status = ?
+                     AND EXISTS (
+                         SELECT 1 FROM booking m
+                         JOIN booking o ON o.id = m.original_booking_id
+                         WHERE m.student_id = a.student_id AND m.type = ? AND m.status = ?
+                           AND date_trunc('month', o.lesson_date) = date_trunc('month', a.lesson_date))
+                   ORDER BY a.id FOR UPDATE OF a)""",
+            BookingStatus.NOT_RECOVERABLE.name, BookingType.FIXED.name, BookingStatus.ABSENT_RECOVERABLE.name,
+            BookingType.MAKEUP.name, BookingStatus.UNRECORDED.name,
+        )
+
+    // Detached on purpose: a managed copy would make a later lockById return this stale state instead of the
+    // row as the lock wait left it, and the lock exists to read the winner's change (D-34).
+    override fun findById(bookingId: Long): Booking? = jpa.findByIdOrNull(bookingId)?.let { entity ->
+        entityManager.detach(entity)
+        entity.toDomain()
+    }
+
     override fun findSlotId(bookingId: Long): Long? = jpa.findSlotId(bookingId)
 
     override fun lockById(bookingId: Long): Booking? = jpa.lockById(bookingId)?.toDomain()
@@ -131,16 +185,39 @@ class BookingRepositoryJpa(
         entity.cancellationReason = booking.cancellationReason
         entity.attendanceRecordedBy = booking.attendanceRecordedBy
         entity.attendanceRecordedAt = booking.attendanceRecordedAt
+        entity.lateCancellation = booking.lateCancellation
         jpa.flush()
     }
 
-    private fun DataIntegrityViolationException.violates(indexName: String): Boolean =
-        generateSequence<Throwable>(this) { it.cause }
-            .filterIsInstance<SQLException>()
-            .any { it.sqlState == UNIQUE_VIOLATION && it.message?.contains(indexName) == true }
+    private fun createScheduled(
+        studentId: Long,
+        slotId: Long,
+        lessonDate: LocalDate,
+        type: BookingType,
+        originalBookingId: Long?,
+    ): Booking {
+        val entity = BookingEntity(
+            studentId = studentId,
+            slotId = slotId,
+            lessonDate = lessonDate,
+            type = type,
+            status = BookingStatus.SCHEDULED,
+            originalBookingId = originalBookingId,
+            cancellationReason = null,
+            attendanceRecordedBy = null,
+            attendanceRecordedAt = null,
+        )
+        try {
+            return jpa.saveAndFlush(entity).toDomain()
+        } catch (e: DataIntegrityViolationException) {
+            // The code checks first; the unique index is the last barrier (DI-41).
+            if (e.violatesUniqueIndex(ACTIVE_BOOKING_INDEX)) throw AlreadyBooked()
+            throw e
+        }
+    }
 
     private companion object {
-        const val UNIQUE_VIOLATION = "23505"
         const val ACTIVE_BOOKING_INDEX = "booking_student_slot_date_active_ux"
+        val ACTIVE_STATUSES = listOf(BookingStatus.SCHEDULED, BookingStatus.PRESENT)
     }
 }

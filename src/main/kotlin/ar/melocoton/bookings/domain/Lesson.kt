@@ -42,6 +42,9 @@ fun lessonDatesInRange(dayOfWeek: DayOfWeek, from: LocalDate, to: LocalDate): Li
         .filter { it.dayOfWeek == dayOfWeek }
         .toList()
 
+/** Places left; never negative, an overbooked lesson has none (DI-43). */
+fun freeSpots(capacity: Int, occupancy: Int): Int = maxOf(0, capacity - occupancy)
+
 /**
  * The lesson of a slot on [lessonDate] with its derived fields: free places (never negative), overbooked
  * (occupancy above capacity, DI-43) and started (RF-09).
@@ -66,7 +69,7 @@ fun lessonOf(
     endTime = endTime,
     capacity = capacity,
     occupancy = occupancy,
-    freeSpots = maxOf(0, capacity - occupancy),
+    freeSpots = freeSpots(capacity, occupancy),
     overbooked = occupancy > capacity,
     started = lessonHasStarted(lessonDate, startTime, now),
 )

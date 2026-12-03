@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import java.sql.SQLException
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.YearMonth
 import java.util.UUID
 
 /** PostgreSQL SQL states the schema tests expect. */
@@ -65,16 +66,30 @@ class SchemaFixtures(private val jdbc: JdbcTemplate) {
         originalBookingId: Long? = null,
         cancellationReason: String? = null,
         date: LocalDate = LocalDate.of(2026, 12, 1),
+        lateCancellation: Boolean = false,
     ): Long = id(
-        """INSERT INTO booking (student_id, slot_id, lesson_date, type, status, original_booking_id, cancellation_reason)
-           VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id""",
-        studentId, slotId, date, type, status, originalBookingId, cancellationReason,
+        """INSERT INTO booking (student_id, slot_id, lesson_date, type, status, original_booking_id, cancellation_reason, late_cancellation)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+        studentId, slotId, date, type, status, originalBookingId, cancellationReason, lateCancellation,
     )
 
-    fun makeupRequest(studentId: Long, originalBookingId: Long, slotId: Long, status: String = "PENDING"): Long = id(
-        """INSERT INTO makeup_request (student_id, status, created_by, created_at, original_booking_id, target_slot_id, target_date)
-           VALUES (?, ?, ?, now(), ?, ?, '2026-12-15') RETURNING id""",
-        studentId, status, studentId, originalBookingId, slotId,
+    fun makeupRequest(
+        studentId: Long,
+        originalBookingId: Long,
+        slotId: Long,
+        status: String = "PENDING",
+        targetDate: LocalDate = LocalDate.of(2026, 12, 15),
+        makeupBookingId: Long? = null,
+        proposedSlotId: Long? = null,
+        proposedDate: LocalDate? = null,
+        expiresAt: OffsetDateTime? = null,
+        createdAt: OffsetDateTime = OffsetDateTime.now(),
+    ): Long = id(
+        """INSERT INTO makeup_request (student_id, status, created_by, created_at, original_booking_id, target_slot_id, target_date,
+                                       makeup_booking_id, proposed_slot_id, proposed_date, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+        studentId, status, studentId, createdAt, originalBookingId, slotId, targetDate,
+        makeupBookingId, proposedSlotId, proposedDate, expiresAt,
     )
 
     /** The default name is unique, so tests do not hit the repeated-name rule (DI-26). */
@@ -102,5 +117,12 @@ class SchemaFixtures(private val jdbc: JdbcTemplate) {
         """INSERT INTO payment (student_id, concept, period, amount, paid_on, method, recorded_by, recorded_at)
            VALUES (?, 'MONTHLY_FEE', '2026-11-01', 45000, '2026-11-05', 'CASH', ?, now()) RETURNING id""",
         studentId, recordedBy,
+    )
+
+    /** A monthly fee for [period] (any day of the month; stored as its first day), recorded by a new teacher. */
+    fun monthlyFeePayment(studentId: Long, period: YearMonth): Long = id(
+        """INSERT INTO payment (student_id, concept, period, amount, paid_on, method, recorded_by, recorded_at)
+           VALUES (?, 'MONTHLY_FEE', ?, 45000, ?, 'CASH', ?, now()) RETURNING id""",
+        studentId, period.atDay(1), period.atDay(5), user("LEAD_TEACHER"),
     )
 }

@@ -4,7 +4,9 @@ import ar.melocoton.bookings.domain.Booking
 import ar.melocoton.bookings.domain.CancellationReason
 import ar.melocoton.bookings.domain.ExistingBooking
 import ar.melocoton.bookings.domain.LessonKey
+import ar.melocoton.bookings.domain.MakeupRecord
 import java.time.LocalDate
+import java.time.YearMonth
 
 /** Output port for bookings. */
 interface BookingRepository {
@@ -43,6 +45,37 @@ interface BookingRepository {
     fun createDropIn(studentId: Long, slotId: Long, lessonDate: LocalDate): Booking
 
     /**
+     * Stores a scheduled make-up booking of [originalBookingId] (RF-18) and writes it right away.
+     * @throws ar.melocoton.bookings.domain.AlreadyBooked the student already has an active booking in the lesson (DI-41)
+     */
+    fun createMakeup(studentId: Long, slotId: Long, lessonDate: LocalDate, originalBookingId: Long): Booking
+
+    /** Every make-up booking of the student, in any state, with the date of the absence it makes up (RN-01). */
+    fun findMakeupRecords(studentId: Long): List<MakeupRecord>
+
+    /** The student's fixed bookings stored as Ausente recuperable (RN-13). */
+    fun findRecoverableAbsences(studentId: Long): List<Booking>
+
+    /** The student's fixed bookings stored as Ausente a recuperar or No recuperable (DI-147). */
+    fun findFixedAbsences(studentId: Long): List<Booking>
+
+    /** Dates in [fromDate]..[toDate] inclusive where the student has a scheduled or present booking (RN-18). */
+    fun activeLessonDates(studentId: Long, fromDate: LocalDate, toDate: LocalDate): Set<LocalDate>
+
+    /**
+     * Every fixed absence of the student in [month] stored as Ausente recuperable becomes No recuperable,
+     * because that month's make-up was consumed (RN-01). Idempotent. Returns how many changed.
+     */
+    fun markNotRecoverableInMonth(studentId: Long, month: YearMonth): Int
+
+    /**
+     * A student with a make-up left unrecorded consumed the entitlement of the month of its absence (D-37):
+     * every fixed absence stored as Ausente recuperable in that month becomes No recuperable (RN-01).
+     * Idempotent. Returns how many changed.
+     */
+    fun settleUnrecordedMakeups(): Int
+
+    /**
      * Stores a scheduled fixed booking for each date the student does not already have an active one in
      * (DI-41: a concurrent insert of the same date is skipped, not an error). Returns how many were created.
      */
@@ -62,6 +95,13 @@ interface BookingRepository {
 
     /** The slot of a booking, or null when it does not exist. Plain read, to know which slot to lock. */
     fun findSlotId(bookingId: Long): Long?
+
+    /**
+     * The booking, without locking it. A plain read, to know which student and slot to lock. It returns a detached
+     * snapshot that must never be saved, and it leaves nothing in the persistence context, so a later [lockById]
+     * in the same transaction reads the row afresh.
+     */
+    fun findById(bookingId: Long): Booking?
 
     /** The booking, locked for update. */
     fun lockById(bookingId: Long): Booking?

@@ -45,7 +45,7 @@ class BookingUseCasesTest {
     private val students = mockk<StudentRepository>()
     private val slots = mockk<SlotRepository>()
     private val bookings = mockk<BookingRepository>(relaxed = true)
-    private val settings = mockk<SettingsRepository> { every { get() } returns Settings(makeupHorizonDays = 60, paymentDueDay = 10) }
+    private val settings = mockk<SettingsRepository> { every { get() } returns Settings(makeupHorizonDays = 60, paymentDueDay = 10, absenceMaxAgeMonths = 3, counterProposalTtlHours = 24) }
 
     private fun slot(id: Long, active: Boolean = true) =
         Slot(id, DayOfWeek.TUESDAY, LocalTime.of(18, 0), LocalTime.of(20, 0), active)

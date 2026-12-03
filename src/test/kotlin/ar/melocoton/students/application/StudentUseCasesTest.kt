@@ -49,7 +49,7 @@ class StudentUseCasesTest {
     private val queries = mockk<StudentQueries>()
     private val events = mockk<DomainEvents>()
     private val payments = mockk<PaymentQueries>()
-    private val settings = mockk<SettingsRepository> { every { get() } returns Settings(makeupHorizonDays = 60, paymentDueDay = 10) }
+    private val settings = mockk<SettingsRepository> { every { get() } returns Settings(makeupHorizonDays = 60, paymentDueDay = 10, absenceMaxAgeMonths = 3, counterProposalTtlHours = 24) }
 
     private fun account(name: String = "Lucía", phone: String = "1155550000") = UserAccount(
         id = 9, name = name, email = "lucia@test.local", phone = phone, role = Role.STUDENT,

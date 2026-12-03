@@ -10,6 +10,7 @@ import ar.melocoton.jobs.application.CloseAttendance
 import ar.melocoton.schema.SchemaFixtures
 import ar.melocoton.shared.domain.WorkshopTime
 import ar.melocoton.slots.application.port.SlotRepository
+import ar.melocoton.students.application.port.StudentRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -35,6 +36,7 @@ import java.util.concurrent.TimeUnit
 class RecordAttendanceConcurrencyTest(
     @Autowired private val slots: SlotRepository,
     @Autowired private val bookings: BookingRepository,
+    @Autowired private val students: StudentRepository,
     @Autowired private val transactions: PlatformTransactionManager,
     @Autowired private val jdbc: JdbcTemplate,
 ) {
@@ -51,13 +53,13 @@ class RecordAttendanceConcurrencyTest(
         WorkshopTime.ZONE,
     )
 
-    private fun lateUseCase(clock: Clock) = RecordLateAttendance(bookings, clock)
+    private fun lateUseCase(clock: Clock) = RecordLateAttendance(students, bookings, clock)
 
     private fun inTransaction(block: () -> Unit) {
         TransactionTemplate(transactions).execute { block() }
     }
 
-    private fun recordUseCase(clock: Clock) = RecordAttendance(slots, bookings, clock)
+    private fun recordUseCase(clock: Clock) = RecordAttendance(students, slots, bookings, clock)
 
     private fun closeUseCase(clock: Clock) = CloseAttendance(bookings, clock)
 
