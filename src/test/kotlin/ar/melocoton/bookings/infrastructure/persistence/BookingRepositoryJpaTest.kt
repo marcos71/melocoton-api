@@ -15,6 +15,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.OffsetDateTime
+import java.time.YearMonth
 
 /**
  * The booking adapter against the test database; each test is rolled back. Lesson dates are in 2001, so
@@ -77,5 +78,68 @@ class BookingRepositoryJpaTest(
         assertThat(statusOf(absent)).isEqualTo("ABSENT_RECOVERABLE")
         assertThat(statusOf(cancelled)).isEqualTo("CANCELLED")
         assertThat(bookings.markUnrecorded(lessonDate)).isZero()
+    }
+
+    private fun absence(student: Long, slot: Long, date: LocalDate, status: String = "ABSENT_RECOVERABLE") =
+        fixtures.booking(student, slot, status = status, date = date)
+
+    @Test
+    fun `RN01_markNotRecoverableInMonthTouchesOnlyThatMonth`() {
+        val slot = fixtures.slot()
+        val student = fixtures.monthlyStudent(slot)
+        val otherStudent = fixtures.monthlyStudent(slot)
+        val februaryAbsence = absence(student, slot, LocalDate.of(2001, 2, 22))
+        val marchAbsences = listOf(absence(student, slot, LocalDate.of(2001, 3, 1)), absence(student, slot, LocalDate.of(2001, 3, 31)))
+        val marchPresent = absence(student, slot, LocalDate.of(2001, 3, 15), status = "PRESENT")
+        val aprilAbsence = absence(student, slot, LocalDate.of(2001, 4, 1))
+        val otherStudentMarch = absence(otherStudent, slot, LocalDate.of(2001, 3, 8))
+
+        val changed = bookings.markNotRecoverableInMonth(student, YearMonth.of(2001, 3))
+
+        assertThat(changed).isEqualTo(2)
+        assertThat(marchAbsences.map(::statusOf)).containsOnly("NOT_RECOVERABLE")
+        assertThat(listOf(februaryAbsence, aprilAbsence, otherStudentMarch).map(::statusOf)).containsOnly("ABSENT_RECOVERABLE")
+        assertThat(statusOf(marchPresent)).isEqualTo("PRESENT")
+        assertThat(bookings.markNotRecoverableInMonth(student, YearMonth.of(2001, 3))).isZero()
+    }
+
+    @Test
+    fun `D37_settleUnrecordedMakeupsIsIdempotent`() {
+        val slot = fixtures.slot()
+        val student = fixtures.monthlyStudent(slot)
+        val otherStudent = fixtures.monthlyStudent(slot)
+        val marchAbsence = absence(student, slot, LocalDate.of(2001, 3, 1))
+        val otherMarchAbsence = absence(student, slot, LocalDate.of(2001, 3, 8))
+        val aprilAbsence = absence(student, slot, LocalDate.of(2001, 4, 5))
+        val otherStudentMarch = absence(otherStudent, slot, LocalDate.of(2001, 3, 8))
+        fixtures.booking(
+            student, slot, type = "MAKEUP", status = "UNRECORDED", originalBookingId = marchAbsence,
+            date = LocalDate.of(2001, 4, 12),
+        )
+
+        val changed = bookings.settleUnrecordedMakeups()
+
+        assertThat(changed).isGreaterThanOrEqualTo(2)
+        assertThat(listOf(marchAbsence, otherMarchAbsence).map(::statusOf)).containsOnly("NOT_RECOVERABLE")
+        assertThat(listOf(aprilAbsence, otherStudentMarch).map(::statusOf)).containsOnly("ABSENT_RECOVERABLE")
+        assertThat(bookings.settleUnrecordedMakeups()).isZero()
+    }
+
+    @Test
+    fun `RF18_createMakeupStoresTheOriginalAndFindMakeupRecordsReadsItsMonth`() {
+        val slot = fixtures.slot()
+        val student = fixtures.monthlyStudent(slot)
+        val absenceId = absence(student, slot, LocalDate.of(2001, 3, 1))
+
+        val makeup = bookings.createMakeup(student, fixtures.slot(), LocalDate.of(2001, 4, 12), absenceId)
+
+        assertThat(makeup.originalBookingId).isEqualTo(absenceId)
+        val record = bookings.findMakeupRecords(student).single()
+        assertThat(record.bookingId).isEqualTo(makeup.id)
+        assertThat(record.originalLessonDate).isEqualTo(LocalDate.of(2001, 3, 1))
+        assertThat(record.entitlementMonth).isEqualTo(YearMonth.of(2001, 3))
+        assertThat(bookings.findRecoverableAbsences(student).map { it.id }).containsExactly(absenceId)
+        assertThat(bookings.activeLessonDates(student, LocalDate.of(2001, 3, 1), LocalDate.of(2001, 4, 30)))
+            .containsExactly(LocalDate.of(2001, 4, 12))
     }
 }

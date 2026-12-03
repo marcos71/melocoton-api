@@ -58,6 +58,34 @@ class StudentBookingRulesTest {
     }
 
     @Test
+    fun `RF14_onlyAnActiveMonthlyStudentRequestsAMakeup`() {
+        assertThatCode { monthly().requireCanRequestMakeup() }.doesNotThrowAnyException()
+        assertThatThrownBy { dropIn().requireCanRequestMakeup() }.isInstanceOfSatisfying(EnrollmentTypeMismatch::class.java) {
+            assertThat(it.message).isEqualTo("Solo un alumno mensual puede pedir recuperaciones.")
+        }
+        assertThatThrownBy { monthly(active = false).requireCanRequestMakeup() }.isInstanceOf(StudentInactive::class.java)
+    }
+
+    @Test
+    fun `RF14_theMakeupRuleOnAProfileRejectsADropInStudent`() {
+        assertThatThrownBy { requireCanRequestMakeup(EnrollmentType.DROP_IN, active = true) }
+            .isInstanceOfSatisfying(EnrollmentTypeMismatch::class.java) {
+                assertThat(it.message).isEqualTo("Solo un alumno mensual puede pedir recuperaciones.")
+            }
+    }
+
+    @Test
+    fun `RF14_theMakeupRuleOnAProfileRejectsAnInactiveMonthlyStudent`() {
+        assertThatThrownBy { requireCanRequestMakeup(EnrollmentType.MONTHLY, active = false) }
+            .isInstanceOf(StudentInactive::class.java)
+    }
+
+    @Test
+    fun `RF14_theMakeupRuleOnAProfileAcceptsAnActiveMonthlyStudent`() {
+        assertThatCode { requireCanRequestMakeup(EnrollmentType.MONTHLY, active = true) }.doesNotThrowAnyException()
+    }
+
+    @Test
     fun `RF64_onlyAnActiveMonthlyStudentWithAFixedSlotGetsFixedBookings`() {
         assertThat(monthly(slot = 3).hasFixedSlotToFill).isTrue()
         assertThat(monthly().hasFixedSlotToFill).isFalse()

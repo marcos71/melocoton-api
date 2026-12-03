@@ -16,6 +16,7 @@ import ar.melocoton.settings.application.port.SettingsRepository
 import ar.melocoton.shared.domain.Role
 import ar.melocoton.shared.domain.WorkshopTime
 import ar.melocoton.slots.application.port.SlotRepository
+import ar.melocoton.students.application.port.StudentRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -38,6 +39,7 @@ class GetTodayViewTest(
     @Autowired private val slots: SlotRepository,
     @Autowired private val queries: TodayQueries,
     @Autowired private val bookings: BookingRepository,
+    @Autowired private val students: StudentRepository,
     @Autowired private val payments: PaymentQueries,
     @Autowired private val settings: SettingsRepository,
     @Autowired private val jdbc: JdbcTemplate,
@@ -236,7 +238,7 @@ class GetTodayViewTest(
             LocalDateTime.parse("${today}T23:59:30").atZone(WorkshopTime.ZONE).toInstant(), ZoneOffset.UTC,
         )
 
-        RecordLateAttendance(bookings, afterClose).record(bookingId, AttendanceMark.PRESENT, fixtures.user("LEAD_TEACHER"))
+        RecordLateAttendance(students, bookings, afterClose).record(bookingId, AttendanceMark.PRESENT, fixtures.user("LEAD_TEACHER"))
 
         val ana = lesson("23:59:30", slotId).bookings.single()
         assertThat(ana.allowedMarks).isEmpty()

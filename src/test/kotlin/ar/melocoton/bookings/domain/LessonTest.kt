@@ -92,6 +92,13 @@ class LessonTest {
     }
 
     @Test
+    fun `DI43_freeSpotsOfAnOverbookedLessonIsZero`() {
+        assertThat(freeSpots(capacity = 12, occupancy = 13)).isZero()
+        assertThat(freeSpots(capacity = 12, occupancy = 12)).isZero()
+        assertThat(freeSpots(capacity = 12, occupancy = 10)).isEqualTo(2)
+    }
+
+    @Test
     fun `DI56_aLessonIsStartedFromItsStartTimeOnTheSameDay`() {
         val date = LocalDate.of(2026, 11, 24)
 

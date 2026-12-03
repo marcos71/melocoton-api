@@ -403,6 +403,77 @@
         "tags" : [ "Auth" ]
       }
     },
+    "/api/v1/bookings/{id}/cancel" : {
+      "post" : {
+        "description" : "Same rule as the student's: less than 24 hours before the lesson needs acceptLateCancellation, and then the month's make-up is not returned.",
+        "operationId" : "cancelMakeupBooking",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CancelMakeupRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CancelledMakeupResponse"
+                }
+              }
+            },
+            "description" : "The cancelled booking and whether the entitlement was restored"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the booking does not exist"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the booking is not a scheduled make-up. lesson_already_started. late_cancellation_not_confirmed: details is LateCancellationDetails (DI-22)"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The lead teacher cancels a scheduled make-up (CU-09, RF-19, RN-08, DI-22)",
+        "tags" : [ "Make-up bookings" ]
+      }
+    },
     "/api/v1/bookings/{id}/late-attendance" : {
       "post" : {
         "description" : "Only for a booking that is unrecorded (persisted, or after 23:59 of its day, DI-97) with a lesson in the last 30 days. One mark, final: it cannot be corrected. Ausente on a fixed booking leaves it recoverable, as on the day of the lesson.",
@@ -475,7 +546,7 @@
                 }
               }
             },
-            "description" : "late_attendance_window_closed: the lesson is older than 30 days. status_conflict: the booking is not unrecorded (already marked, cancelled, or its day has not closed yet). attendance_correction_blocked: make-up bookings, not supported yet"
+            "description" : "late_attendance_window_closed: the lesson is older than 30 days. status_conflict: the booking is not unrecorded (already marked, cancelled, or its day has not closed yet)"
           },
           "429" : {
             "content" : {
@@ -748,6 +819,468 @@
         } ],
         "summary" : "Lessons between two dates with their free capacity (DI-56, CU-04)",
         "tags" : [ "Bookings" ]
+      }
+    },
+    "/api/v1/makeup-requests/{id}" : {
+      "get" : {
+        "description" : "The standing is information: arrears do not block an approval (RN-13).",
+        "operationId" : "getMakeupRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MakeupRequestDetailResponse"
+                }
+              }
+            },
+            "description" : "The request"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the request does not exist"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "A request with the places left and the student's payment standing (CU-08)",
+        "tags" : [ "Make-ups" ]
+      }
+    },
+    "/api/v1/makeup-requests/{id}/approve" : {
+      "post" : {
+        "description" : "Creates a scheduled make-up booking that takes a place and reserves the month's right. The horizon counts from the date of the request (DI-146).",
+        "operationId" : "approveMakeupRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MakeupRequestResponse"
+                }
+              }
+            },
+            "description" : "The approved request, with its make-up booking id"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the request or its slot does not exist"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the request is not pending, or it expired. invalid_target. capacity_full: no place left"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Approve a pending request: books the make-up (CU-08, RF-17)",
+        "tags" : [ "Make-ups" ]
+      }
+    },
+    "/api/v1/makeup-requests/{id}/cancel" : {
+      "post" : {
+        "description" : "The absence keeps its make-up right.",
+        "operationId" : "cancelMakeupRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MakeupRequestResponse"
+                }
+              }
+            },
+            "description" : "The cancelled request"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the request does not exist"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the request is not pending, or it already expired"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The lead teacher cancels a pending request (RF-47)",
+        "tags" : [ "Make-ups" ]
+      }
+    },
+    "/api/v1/makeup-requests/{id}/counter-propose" : {
+      "post" : {
+        "description" : "Takes no place. The proposal expires at the earlier of the response time and the lesson start (RN-19); there is no horizon (DI-146). The student gets an email after the commit.",
+        "operationId" : "counterProposeMakeupRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CounterProposeMakeupRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MakeupRequestResponse"
+                }
+              }
+            },
+            "description" : "The counter-proposed request"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: a field is missing or malformed"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the request or the slot does not exist"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the request is not pending, or it expired. invalid_target. capacity_full: no place left"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Offer the student another lesson (CU-08, RF-16, RF-57)",
+        "tags" : [ "Make-ups" ]
+      }
+    },
+    "/api/v1/makeup-requests/{id}/reject" : {
+      "post" : {
+        "description" : "The absence keeps its make-up right.",
+        "operationId" : "rejectMakeupRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RejectMakeupRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MakeupRequestResponse"
+                }
+              }
+            },
+            "description" : "The rejected request"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: the reason is missing or longer than 500 characters"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the request does not exist"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the request is not pending, or it expired"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Reject a pending request with a reason (CU-08, RF-16, DI-153)",
+        "tags" : [ "Make-ups" ]
+      }
+    },
+    "/api/v1/makeup-requests/{id}/target-options" : {
+      "get" : {
+        "description" : "Lessons with a free place from today to today plus the make-up horizon, on days the student has no other active class. The horizon only bounds this list: a counter-proposal accepts a later valid lesson (DI-146).",
+        "operationId" : "getMakeupRequestTargetOptions",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MakeupTargetsResponse"
+                }
+              }
+            },
+            "description" : "The lessons on offer"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the request does not exist"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the request is not pending"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The lessons the teacher can counter-propose (CU-08, DI-156)",
+        "tags" : [ "Make-ups" ]
       }
     },
     "/api/v1/payment-standings" : {
@@ -1086,7 +1619,7 @@
     },
     "/api/v1/pending-items" : {
       "get" : {
-        "description" : "The lessons of the last 30 days whose attendance was never recorded, newest first, with the total for the Pendientes badge. Both teachers get the students' phone (D-29).",
+        "description" : "The lessons of the last 30 days whose attendance was never recorded, newest first, with the total for the Pendientes badge. Both teachers get the students' phone (D-29). The lead teacher also gets the make-up requests waiting for her answer, soonest lesson first (DI-140, DI-154); the group is empty for the assistant teacher.",
         "operationId" : "listPendingItems",
         "responses" : {
           "200" : {
@@ -2144,6 +2677,598 @@
         "tags" : [ "Students" ]
       }
     },
+    "/api/v1/students/me/bookings/{bookingId}/cancel" : {
+      "post" : {
+        "description" : "At least 24 hours before the lesson the month's make-up is returned. Less than that answers 409 late_cancellation_not_confirmed with details.requiresConfirmation; sending acceptLateCancellation true cancels it, the month's make-up is not returned and the absence becomes not recoverable.",
+        "operationId" : "cancelMyMakeupBooking",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "bookingId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CancelMakeupRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CancelledMakeupResponse"
+                }
+              }
+            },
+            "description" : "The cancelled booking and whether the entitlement was restored"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the booking does not exist or is another student's"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the booking is not a scheduled make-up. lesson_already_started. late_cancellation_not_confirmed: details is LateCancellationDetails (DI-22)"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Cancel the student's own scheduled make-up (CU-09, RF-18, RN-08, DI-22)",
+        "tags" : [ "My make-ups" ]
+      }
+    },
+    "/api/v1/students/me/calendar" : {
+      "get" : {
+        "description" : "By date and start time, each with the status it has now (RN-21). A recoverable absence carries its requestDeadline.",
+        "operationId" : "getMyCalendar",
+        "parameters" : [ {
+          "example" : "2026-11",
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "example" : "2026-11",
+            "pattern" : "^\\d{4}-\\d{2}$"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CalendarResponse"
+                }
+              }
+            },
+            "description" : "The bookings of the month"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: month is missing or is not YYYY-MM"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The student's bookings of a month (CU-06, RF-12)",
+        "tags" : [ "My make-ups" ]
+      }
+    },
+    "/api/v1/students/me/makeup-candidates" : {
+      "get" : {
+        "description" : "Only absences of a fixed booking whose make-up right is not consumed and whose window has not closed. Empty for a drop-in student.",
+        "operationId" : "getMyMakeupCandidates",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MakeupCandidateResponse"
+                  }
+                }
+              }
+            },
+            "description" : "The absences, oldest first"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The absences the student can still recover (CU-07 step 1, RF-14)",
+        "tags" : [ "My make-ups" ]
+      }
+    },
+    "/api/v1/students/me/makeup-entitlements" : {
+      "get" : {
+        "description" : "The current month and the 3 previous ones, newest first. Empty for a drop-in student.",
+        "operationId" : "getMyMakeupEntitlements",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MakeupEntitlementResponse"
+                  }
+                }
+              }
+            },
+            "description" : "One entry per month"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The state of each month's make-up entitlement (RF-13, RN-01, DI-147)",
+        "tags" : [ "My make-ups" ]
+      }
+    },
+    "/api/v1/students/me/makeup-requests" : {
+      "get" : {
+        "description" : "Newest first, with the status each one has now: a request that is due shows as cancelled with closeReason EXPIRED (RN-21).",
+        "operationId" : "getMyMakeupRequests",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MakeupRequestResponse"
+                  }
+                }
+              }
+            },
+            "description" : "The requests, newest first"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The student's own make-up requests (RF-44, DI-148)",
+        "tags" : [ "My make-ups" ]
+      },
+      "post" : {
+        "description" : "Creates a pending request. It takes no place and does not touch the absence until the teacher approves it. An open request that already expired does not block a new one (DI-151).",
+        "operationId" : "requestMyMakeup",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RequestMakeupRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MakeupRequestResponse"
+                }
+              }
+            },
+            "description" : "The pending request"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: a field is missing or malformed"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student, or the booking or the slot does not exist, or the booking is another student's"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists. invalid_target. capacity_full: no place left"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Ask to recover an absence in another lesson (CU-07, RF-14, RF-15)",
+        "tags" : [ "My make-ups" ]
+      }
+    },
+    "/api/v1/students/me/makeup-requests/{requestId}/accept" : {
+      "post" : {
+        "description" : "Books the proposed lesson even if it filled up meanwhile (DI-142). When the lesson is no longer valid (deactivated, already started, or another class that day) the answer is still 200: the request is cancelled with closeReason TARGET_UNAVAILABLE and makeupBookingId is null.",
+        "operationId" : "acceptMyCounterProposal",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MakeupRequestResponse"
+                }
+              }
+            },
+            "description" : "The request, approved or cancelled as target_unavailable"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "request_not_owned: the request is another student's"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the request does not exist"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the request has no counter-proposal waiting. counter_proposal_expired: the counter-proposal expired"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Accept the teacher's counter-proposal (CU-08 3c, RF-44, DI-142)",
+        "tags" : [ "My make-ups" ]
+      }
+    },
+    "/api/v1/students/me/makeup-requests/{requestId}/cancel" : {
+      "post" : {
+        "description" : "The absence keeps its make-up right.",
+        "operationId" : "cancelMyMakeupRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MakeupRequestResponse"
+                }
+              }
+            },
+            "description" : "The cancelled request"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "request_not_owned: the request is another student's"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the request does not exist"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the request is not pending, or it already expired"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Cancel the student's own pending request (RF-47, DI-144)",
+        "tags" : [ "My make-ups" ]
+      }
+    },
+    "/api/v1/students/me/makeup-requests/{requestId}/reject" : {
+      "post" : {
+        "description" : "The absence keeps its make-up right.",
+        "operationId" : "rejectMyCounterProposal",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MakeupRequestResponse"
+                }
+              }
+            },
+            "description" : "The rejected request"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "request_not_owned: the request is another student's"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the request does not exist"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the request has no counter-proposal waiting. counter_proposal_expired: the counter-proposal expired"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Reject the teacher's counter-proposal (CU-08 3c, RF-44)",
+        "tags" : [ "My make-ups" ]
+      }
+    },
+    "/api/v1/students/me/makeup-targets" : {
+      "get" : {
+        "description" : "Runs the same rules as the request: when the absence cannot be recovered the answer is the same 409. Lists lessons with a free place from now to horizonEnd, on days the student has no other active class.",
+        "operationId" : "getMyMakeupTargets",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "originalBookingId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MakeupTargetsResponse"
+                }
+              }
+            },
+            "description" : "The lessons on offer"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: a field is missing or malformed"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student, or the booking does not exist or is another student's"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The lessons the student can ask to recover an absence in (CU-07 step 2, RN-18, DI-146)",
+        "tags" : [ "My make-ups" ]
+      }
+    },
     "/api/v1/students/me/payments" : {
       "get" : {
         "description" : "The same data as the lead teacher sees for the student: the payments, the standing and, for a drop-in student, each class with its prepayment status.",
@@ -2573,6 +3698,87 @@
         "tags" : [ "Students" ]
       }
     },
+    "/api/v1/students/{id}/calendar" : {
+      "get" : {
+        "operationId" : "getStudentCalendar",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "example" : "2026-11",
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "example" : "2026-11",
+            "pattern" : "^\\d{4}-\\d{2}$"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CalendarResponse"
+                }
+              }
+            },
+            "description" : "The bookings of the month"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: month is missing or is not YYYY-MM"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "A student's bookings of a month (CU-06, RF-12)",
+        "tags" : [ "Make-ups" ]
+      }
+    },
     "/api/v1/students/{id}/drop-in-bookings" : {
       "post" : {
         "description" : "The date must fall on the slot's weekday, be at most 3 months ahead, and the lesson must not have started. A drop-in booking never exceeds the slot's capacity. The response has the prepayment status: a new booking is NOT_PREPAID, which is a warning for the teacher and never blocks the booking (D-14, DI-125).",
@@ -2835,6 +4041,315 @@
         } ],
         "summary" : "Assign or replace a monthly student's fixed slot (RF-08, DI-27, DI-42, DI-43)",
         "tags" : [ "Bookings" ]
+      }
+    },
+    "/api/v1/students/{id}/makeup-candidates" : {
+      "get" : {
+        "operationId" : "getStudentMakeupCandidates",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MakeupCandidateResponse"
+                  }
+                }
+              }
+            },
+            "description" : "The absences, oldest first"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The absences a student can still recover (CU-07 step 1, RF-14)",
+        "tags" : [ "Make-ups" ]
+      }
+    },
+    "/api/v1/students/{id}/makeup-entitlements" : {
+      "get" : {
+        "operationId" : "getStudentMakeupEntitlements",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/MakeupEntitlementResponse"
+                  }
+                }
+              }
+            },
+            "description" : "One entry per month, newest first"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The state of a student's monthly make-up entitlements (RF-13, RN-01, DI-147)",
+        "tags" : [ "Make-ups" ]
+      }
+    },
+    "/api/v1/students/{id}/makeup-requests" : {
+      "post" : {
+        "description" : "The same rules as the student's own request; the request records the teacher as its author.",
+        "operationId" : "requestStudentMakeup",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RequestMakeupRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MakeupRequestResponse"
+                }
+              }
+            },
+            "description" : "The pending request"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: a field is missing or malformed"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student, or the booking or the slot does not exist, or the booking is another student's"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists. invalid_target. capacity_full: no place left"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Request a make-up on behalf of a student (CU-07, RF-14)",
+        "tags" : [ "Make-ups" ]
+      }
+    },
+    "/api/v1/students/{id}/makeup-targets" : {
+      "get" : {
+        "operationId" : "getStudentMakeupTargets",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "originalBookingId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MakeupTargetsResponse"
+                }
+              }
+            },
+            "description" : "The lessons on offer"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: a field is missing or malformed"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student, or the booking or the slot does not exist, or the booking is another student's"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The lessons a student can recover an absence in (CU-07 step 2, RN-18, DI-146)",
+        "tags" : [ "Make-ups" ]
       }
     },
     "/api/v1/students/{id}/payable-items" : {
@@ -3166,6 +4681,116 @@
         },
         "required" : [ "count", "newStatus", "operationId", "studentCount" ]
       },
+      "CalendarBookingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "cancellationReason" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "STUDENT", "TEACHER", "WORKSHOP_CLOSURE", "WITHDRAWAL", "ENROLLMENT_CHANGE", "SLOT_DEACTIVATED" ]
+          },
+          "endTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "20:00"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "originalBookingId" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64",
+            "description" : "The absence a make-up recovers; null for any other booking"
+          },
+          "originalLessonDate" : {
+            "type" : [ "string", "null" ],
+            "format" : "date",
+            "description" : "Date of that absence"
+          },
+          "requestDeadline" : {
+            "type" : [ "string", "null" ],
+            "format" : "date",
+            "description" : "Last day to ask for a make-up, inclusive; only when status is ABSENT_RECOVERABLE"
+          },
+          "startTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "18:00"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "SCHEDULED", "PRESENT", "ABSENT", "ABSENT_RECOVERABLE", "MADE_UP", "CANCELLED", "NOT_RECOVERABLE", "UNRECORDED" ]
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "FIXED", "DROP_IN", "MAKEUP" ]
+          }
+        },
+        "required" : [ "endTime", "id", "lessonDate", "startTime", "status", "type" ]
+      },
+      "CalendarResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bookings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CalendarBookingResponse"
+            }
+          }
+        },
+        "required" : [ "bookings" ]
+      },
+      "CancelMakeupRequest" : {
+        "type" : "object",
+        "properties" : {
+          "acceptLateCancellation" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "acceptLateCancellation" ]
+      },
+      "CancelledMakeupBookingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lateCancellation" : {
+            "type" : "boolean",
+            "description" : "True when it was cancelled less than 24 hours ahead (RN-08)"
+          },
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "slotId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "SCHEDULED", "PRESENT", "ABSENT", "ABSENT_RECOVERABLE", "MADE_UP", "CANCELLED", "NOT_RECOVERABLE", "UNRECORDED" ]
+          }
+        },
+        "required" : [ "id", "lateCancellation", "lessonDate", "slotId", "status" ]
+      },
+      "CancelledMakeupResponse" : {
+        "type" : "object",
+        "properties" : {
+          "booking" : {
+            "$ref" : "#/components/schemas/CancelledMakeupBookingResponse"
+          },
+          "entitlementRestored" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "booking", "entitlementRestored" ]
+      },
       "ChangePieceStatusRequest" : {
         "type" : "object",
         "properties" : {
@@ -3195,6 +4820,22 @@
           }
         },
         "required" : [ "id", "name", "reason" ]
+      },
+      "CounterProposeMakeupRequest" : {
+        "type" : "object",
+        "properties" : {
+          "proposedDate" : {
+            "type" : "string",
+            "format" : "date",
+            "description" : "A date on the proposed slot's weekday",
+            "example" : "2026-12-01"
+          },
+          "proposedSlotId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "proposedDate", "proposedSlotId" ]
       },
       "CreateAssistantTeacherRequest" : {
         "type" : "object",
@@ -3488,6 +5129,17 @@
         },
         "required" : [ "database", "status" ]
       },
+      "InArrearsDetails" : {
+        "properties" : {
+          "owedMonths" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "owedMonths" ]
+      },
       "JobRunResponse" : {
         "type" : "object",
         "properties" : {
@@ -3507,6 +5159,14 @@
           }
         },
         "required" : [ "affected", "job", "ranAt" ]
+      },
+      "LateCancellationDetails" : {
+        "properties" : {
+          "requiresConfirmation" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "requiresConfirmation" ]
       },
       "LessonResponse" : {
         "type" : "object",
@@ -3590,6 +5250,204 @@
           }
         },
         "required" : [ "accessToken", "expiresAt", "user" ]
+      },
+      "MakeupCandidateResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bookingId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "entitlementMonth" : {
+            "type" : "string",
+            "example" : "2026-11",
+            "pattern" : "^\\d{4}-\\d{2}$"
+          },
+          "entitlementStatus" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "RESERVED", "CONSUMED", "EXPIRED" ]
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "ABSENCE" ]
+          },
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "requestDeadline" : {
+            "type" : "string",
+            "format" : "date",
+            "description" : "Last day the request can be made, inclusive"
+          },
+          "requestableFrom" : {
+            "type" : "string",
+            "format" : "date",
+            "description" : "First day the request can be made"
+          },
+          "startTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "18:00"
+          }
+        },
+        "required" : [ "bookingId", "entitlementMonth", "entitlementStatus", "kind", "lessonDate", "requestDeadline", "requestableFrom", "startTime" ]
+      },
+      "MakeupEntitlementResponse" : {
+        "type" : "object",
+        "properties" : {
+          "entitlementMonth" : {
+            "type" : "string",
+            "example" : "2026-11",
+            "pattern" : "^\\d{4}-\\d{2}$"
+          },
+          "recoverableAbsences" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "AVAILABLE", "RESERVED", "CONSUMED", "EXPIRED" ]
+          }
+        },
+        "required" : [ "entitlementMonth", "recoverableAbsences", "status" ]
+      },
+      "MakeupRequestDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "freeSpots" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "request" : {
+            "$ref" : "#/components/schemas/MakeupRequestResponse"
+          },
+          "standing" : {
+            "description" : "Null when the student has no monthly fee",
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RequestStandingResponse"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "freeSpots", "request" ]
+      },
+      "MakeupRequestResponse" : {
+        "type" : "object",
+        "properties" : {
+          "closeReason" : {
+            "type" : [ "string", "null" ],
+            "description" : "Why the request closed; null while it is open or approved",
+            "enum" : [ "EXPIRED", "WITHDRAWAL", "WORKSHOP_CLOSURE", "ENROLLMENT_CHANGE", "SLOT_DEACTIVATED", "BOOKING_CANCELLED", "REJECTION", "CANCELLATION", "TARGET_UNAVAILABLE" ]
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "expiresAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time",
+            "description" : "When the counter-proposal expires; null when there is none"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "makeupBookingId" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64",
+            "description" : "The make-up booking an approved request created; null before that"
+          },
+          "original" : {
+            "$ref" : "#/components/schemas/OriginalLessonResponse"
+          },
+          "proposed" : {
+            "description" : "The teacher's counter-proposal; null when there is none",
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/RequestedLessonResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "reason" : {
+            "type" : [ "string", "null" ],
+            "description" : "Why the teacher rejected the request; null otherwise"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "COUNTER_PROPOSED", "APPROVED", "REJECTED", "CANCELLED" ]
+          },
+          "studentId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "target" : {
+            "$ref" : "#/components/schemas/RequestedLessonResponse"
+          }
+        },
+        "required" : [ "createdAt", "id", "original", "status", "studentId", "target" ]
+      },
+      "MakeupRequestsGroup" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "items" : {
+            "type" : "array",
+            "description" : "Effectively pending requests, the soonest requested lesson first (DI-140)",
+            "items" : {
+              "$ref" : "#/components/schemas/PendingMakeupRequestItem"
+            }
+          }
+        },
+        "required" : [ "count", "items" ]
+      },
+      "MakeupTargetResponse" : {
+        "type" : "object",
+        "properties" : {
+          "endTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "20:00"
+          },
+          "freeSpots" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "slotId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "startTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "18:00"
+          }
+        },
+        "required" : [ "endTime", "freeSpots", "lessonDate", "slotId", "startTime" ]
+      },
+      "MakeupTargetsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "horizonEnd" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lessons" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MakeupTargetResponse"
+            }
+          }
+        },
+        "required" : [ "horizonEnd", "lessons" ]
       },
       "MyPieceDetailResponse" : {
         "type" : "object",
@@ -3719,6 +5577,20 @@
           }
         },
         "required" : [ "endTime", "lessonDate", "slotId", "startTime" ]
+      },
+      "OriginalLessonResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bookingId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "bookingId", "lessonDate" ]
       },
       "OverbookedLessonResponse" : {
         "type" : "object",
@@ -4053,6 +5925,10 @@
       "PendingItemsResponse" : {
         "type" : "object",
         "properties" : {
+          "makeupRequests" : {
+            "$ref" : "#/components/schemas/MakeupRequestsGroup",
+            "description" : "Make-up requests waiting for the lead teacher; always empty for the assistant teacher (DI-154)"
+          },
           "total" : {
             "type" : "integer",
             "format" : "int32",
@@ -4062,7 +5938,86 @@
             "$ref" : "#/components/schemas/UnrecordedBookingsGroup"
           }
         },
-        "required" : [ "total", "unrecordedBookings" ]
+        "required" : [ "makeupRequests", "total", "unrecordedBookings" ]
+      },
+      "PendingMakeupRequestItem" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "original" : {
+            "$ref" : "#/components/schemas/PendingRequestOriginal"
+          },
+          "paymentStanding" : {
+            "type" : [ "string", "null" ],
+            "description" : "Information only (RN-13); null when the student has no monthly fee",
+            "enum" : [ "UP_TO_DATE", "IN_ARREARS" ]
+          },
+          "student" : {
+            "$ref" : "#/components/schemas/PendingRequestStudent"
+          },
+          "target" : {
+            "$ref" : "#/components/schemas/PendingRequestTarget"
+          }
+        },
+        "required" : [ "createdAt", "id", "original", "student", "target" ]
+      },
+      "PendingRequestOriginal" : {
+        "type" : "object",
+        "properties" : {
+          "bookingId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "bookingId", "lessonDate" ]
+      },
+      "PendingRequestStudent" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ]
+      },
+      "PendingRequestTarget" : {
+        "type" : "object",
+        "properties" : {
+          "endTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "20:00"
+          },
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "slotId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "startTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "18:00"
+          }
+        },
+        "required" : [ "endTime", "lessonDate", "slotId", "startTime" ]
       },
       "PieceConflictDetails" : {
         "properties" : {
@@ -4319,6 +6274,70 @@
           }
         },
         "required" : [ "owedMonths", "payment" ]
+      },
+      "RejectMakeupRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string",
+            "description" : "Why the request is rejected; required, up to 500 characters"
+          }
+        },
+        "required" : [ "reason" ]
+      },
+      "RequestMakeupRequest" : {
+        "type" : "object",
+        "properties" : {
+          "originalBookingId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "targetDate" : {
+            "type" : "string",
+            "format" : "date",
+            "description" : "A date on the target slot's weekday",
+            "example" : "2026-12-01"
+          },
+          "targetSlotId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "originalBookingId", "targetDate", "targetSlotId" ]
+      },
+      "RequestStandingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "owedMonths" : {
+            "type" : "string",
+            "description" : "Months owed, as yyyy-MM",
+            "example" : [ "2026-10" ]
+          },
+          "standing" : {
+            "type" : "string",
+            "enum" : [ "UP_TO_DATE", "IN_ARREARS" ]
+          }
+        },
+        "required" : [ "owedMonths", "standing" ]
+      },
+      "RequestedLessonResponse" : {
+        "type" : "object",
+        "properties" : {
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "slotId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "startTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "18:00"
+          }
+        },
+        "required" : [ "lessonDate", "slotId", "startTime" ]
       },
       "SessionResponse" : {
         "type" : "object",

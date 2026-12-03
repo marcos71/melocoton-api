@@ -1,6 +1,7 @@
 package ar.melocoton.bookings.infrastructure.persistence
 
 import ar.melocoton.bookings.domain.BookingStatus
+import ar.melocoton.bookings.domain.BookingType
 import ar.melocoton.bookings.domain.CancellationReason
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
@@ -59,6 +60,21 @@ interface BookingJpaRepository : JpaRepository<BookingEntity, Long> {
             "WHERE b.studentId = :studentId AND b.slotId = :slotId AND b.lessonDate BETWEEN :fromDate AND :toDate",
     )
     fun findStudentBookings(studentId: Long, slotId: Long, fromDate: LocalDate, toDate: LocalDate): List<ExistingRow>
+
+    fun findByStudentIdAndTypeAndStatus(studentId: Long, type: BookingType, status: BookingStatus): List<BookingEntity>
+
+    fun findByStudentIdAndTypeAndStatusIn(studentId: Long, type: BookingType, statuses: Collection<BookingStatus>): List<BookingEntity>
+
+    @Query(
+        "SELECT DISTINCT b.lessonDate FROM BookingEntity b " +
+            "WHERE b.studentId = :studentId AND b.lessonDate BETWEEN :fromDate AND :toDate AND b.status IN :statuses",
+    )
+    fun findLessonDates(
+        studentId: Long,
+        fromDate: LocalDate,
+        toDate: LocalDate,
+        statuses: Collection<BookingStatus>,
+    ): List<LocalDate>
 
     @Query("SELECT b.slotId FROM BookingEntity b WHERE b.id = :id")
     fun findSlotId(id: Long): Long?

@@ -15,4 +15,13 @@ class SettingsRepositoryJpaTest(
     fun `RN12_paymentDueDayIsReadFromSettings`() {
         assertThat(settings.get().paymentDueDay).isEqualTo(10)
     }
+
+    @Test
+    fun `RF14_makeupParametersAreReadFromTheSeed`() {
+        val read = settings.get()
+
+        assertThat(read.absenceMaxAgeMonths).isEqualTo(3)
+        assertThat(read.counterProposalTtlHours).isEqualTo(24)
+        assertThat(read.makeupHorizonDays).isEqualTo(60)
+    }
 }

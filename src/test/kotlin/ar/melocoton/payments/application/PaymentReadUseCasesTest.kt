@@ -29,7 +29,7 @@ class PaymentReadUseCasesTest {
     // Thursday 2026-11-19, 12:00 in Buenos Aires.
     private val clock = Clock.fixed(Instant.parse("2026-11-19T15:00:00Z"), ZoneOffset.UTC)
     private val queries = mockk<PaymentQueries>()
-    private val settings = mockk<SettingsRepository> { every { get() } returns Settings(makeupHorizonDays = 60, paymentDueDay = 10) }
+    private val settings = mockk<SettingsRepository> { every { get() } returns Settings(makeupHorizonDays = 60, paymentDueDay = 10, absenceMaxAgeMonths = 3, counterProposalTtlHours = 24) }
 
     private fun monthly(id: Long, name: String, start: String, active: Boolean = true, paid: Set<String> = emptySet()) = Payer(
         id, name, active, EnrollmentType.MONTHLY,

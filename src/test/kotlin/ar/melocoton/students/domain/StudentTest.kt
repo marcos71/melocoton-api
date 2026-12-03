@@ -176,4 +176,10 @@ class StudentTest {
         assertThatThrownBy { inactive.requireActive() }.isInstanceOf(StudentInactive::class.java)
         Student(2, EnrollmentType.DROP_IN, null, null).requireActive()
     }
+
+    @Test
+    fun `DI147_onlyAMonthlyStudentHasAMakeupEntitlement`() {
+        assertThat(hasMakeupEntitlement(EnrollmentType.MONTHLY)).isTrue()
+        assertThat(hasMakeupEntitlement(EnrollmentType.DROP_IN)).isFalse()
+    }
 }

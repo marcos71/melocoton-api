@@ -72,8 +72,9 @@ class PendingItemsEndpointTest(
         val body = pendingItems(tokenFor(role)).andExpect { status { isOk() } }.andReturn().response.contentAsString
 
         val tree = json.readTree(body)
-        assertThat(tree.propertyNames()).containsExactlyInAnyOrder("total", "unrecordedBookings")
-        assertThat(tree["total"].asInt()).isEqualTo(tree["unrecordedBookings"]["count"].asInt())
+        assertThat(tree.propertyNames()).containsExactlyInAnyOrder("total", "unrecordedBookings", "makeupRequests")
+        assertThat(tree["total"].asInt())
+            .isEqualTo(tree["unrecordedBookings"]["count"].asInt() + tree["makeupRequests"]["count"].asInt())
         assertThat(tree["unrecordedBookings"].propertyNames()).containsExactlyInAnyOrder("count", "items")
         val item = itemOf(body, bookingId)
         assertThat(item.propertyNames()).containsExactlyInAnyOrder(

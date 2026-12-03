@@ -291,14 +291,14 @@ class AttendanceTest {
     }
 
     @Test
-    fun `DI106_makeupRejected`() {
-        val makeup = lateBooking(5, type = BookingType.MAKEUP)
+    fun `DI106_makeupCanBeMarkedLate`() {
+        val present = lateBooking(5, type = BookingType.MAKEUP)
+        present.recordLate(AttendanceMark.PRESENT)
+        assertThat(present.status).isEqualTo(BookingStatus.PRESENT)
 
-        assertThatThrownBy { makeup.recordLate(AttendanceMark.PRESENT) }
-            .isInstanceOfSatisfying(AttendanceCorrectionBlocked::class.java) {
-                assertThat(it.code).isEqualTo("attendance_correction_blocked")
-                assertThat(it.message).isEqualTo("Por ahora no se puede cargar tarde la asistencia de una recuperación.")
-            }
+        val absent = lateBooking(5, type = BookingType.MAKEUP)
+        absent.recordLate(AttendanceMark.ABSENT)
+        assertThat(absent.status).isEqualTo(BookingStatus.ABSENT)
     }
 
     @Test

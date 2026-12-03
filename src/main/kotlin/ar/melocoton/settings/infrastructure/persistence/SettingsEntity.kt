@@ -20,9 +20,17 @@ class SettingsEntity(
 
     @Column(name = "payment_due_day")
     val paymentDueDay: Short,
+
+    @Column(name = "absence_max_age_months")
+    val absenceMaxAgeMonths: Short,
+
+    @Column(name = "counter_proposal_ttl_hours")
+    val counterProposalTtlHours: Short,
 )
 
 fun SettingsEntity.toDomain() = Settings(
     makeupHorizonDays = makeupHorizonDays.toInt(),
     paymentDueDay = paymentDueDay.toInt(),
+    absenceMaxAgeMonths = absenceMaxAgeMonths.toInt(),
+    counterProposalTtlHours = counterProposalTtlHours.toInt(),
 )

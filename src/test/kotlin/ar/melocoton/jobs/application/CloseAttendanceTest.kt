@@ -5,6 +5,7 @@ import ar.melocoton.bookings.application.port.BookingRepository
 import ar.melocoton.bookings.domain.AttendanceMark
 import ar.melocoton.schema.SchemaFixtures
 import ar.melocoton.shared.domain.WorkshopTime
+import ar.melocoton.students.application.port.StudentRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -24,6 +25,7 @@ import java.time.LocalTime
 @Transactional
 class CloseAttendanceTest(
     @Autowired private val bookings: BookingRepository,
+    @Autowired private val students: StudentRepository,
     @Autowired private val jdbc: JdbcTemplate,
 ) {
     private val fixtures = SchemaFixtures(jdbc)
@@ -68,6 +70,23 @@ class CloseAttendanceTest(
     }
 
     @Test
+    fun `CP13_closeTwiceMakesTheMakeupUnrecordedAndTheOriginalNotRecoverable`() {
+        val slot = fixtures.slot()
+        val student = fixtures.monthlyStudent(slot)
+        val absence = fixtures.booking(student, slot, status = "ABSENT_RECOVERABLE", date = LocalDate.of(2005, 4, 12))
+        val otherAbsence = fixtures.booking(student, slot, status = "ABSENT_RECOVERABLE", date = LocalDate.of(2005, 4, 19))
+        val makeup = fixtures.booking(student, slot, type = "MAKEUP", originalBookingId = absence, date = today)
+
+        val first = closeAt(LocalTime.of(23, 59))
+
+        assertThat(first.affected).isEqualTo(3)
+        assertThat(statuses(makeup, absence, otherAbsence)).containsExactly("UNRECORDED", "NOT_RECOVERABLE", "NOT_RECOVERABLE")
+        val second = closeAt(LocalTime.of(23, 59))
+        assertThat(second.affected).isZero()
+        assertThat(statuses(makeup, absence, otherAbsence)).containsExactly("UNRECORDED", "NOT_RECOVERABLE", "NOT_RECOVERABLE")
+    }
+
+    @Test
     fun `CP13_dropInWithoutAttendanceIsUnrecorded`() {
         val dropIn = booking(today, type = "DROP_IN")
 
@@ -93,7 +112,7 @@ class CloseAttendanceTest(
         val bookingId = booking(today)
         val teacher = fixtures.user("LEAD_TEACHER")
         val lateClock = clockAt(LocalTime.of(23, 59, 30))
-        RecordLateAttendance(bookings, lateClock).record(bookingId, AttendanceMark.PRESENT, teacher)
+        RecordLateAttendance(students, bookings, lateClock).record(bookingId, AttendanceMark.PRESENT, teacher)
 
         val result = CloseAttendance(bookings, lateClock).close()
 

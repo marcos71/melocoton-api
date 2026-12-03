@@ -46,7 +46,8 @@ fun attendanceResult(type: BookingType, mark: AttendanceMark): BookingStatus = w
  * The first rule that forbids recording [mark] on the booking, or null when it is allowed. The order is part
  * of the contract: the window comes first, then the status, then the make-up block, then the start time.
  *
- * In iteration 6, D-16's second case (an original absence with an open or approved request) is added here.
+ * D-16's second case (an original absence with an open request) cannot happen (DI-152): D-60 allows a request
+ * only from the next day, and the same-day correction closes at 23:59.
  */
 fun attendanceViolation(
     type: BookingType,
@@ -84,9 +85,6 @@ private const val LATE_ATTENDANCE_NOT_CLOSED_MESSAGE =
 private const val LATE_ATTENDANCE_ALREADY_MARKED_MESSAGE =
     "Esta reserva ya no está sin registrar: puede que otra docente ya haya cargado la asistencia."
 
-private const val LATE_ATTENDANCE_MAKEUP_MESSAGE =
-    "Por ahora no se puede cargar tarde la asistencia de una recuperación."
-
 /** The 409 for a booking that is not effectively unrecorded, worded for the state it is in (DI-109). */
 private fun lateAttendanceStatusConflict(effectiveStatus: BookingStatus) = BookingStatusConflict(
     when (effectiveStatus) {
@@ -98,11 +96,11 @@ private fun lateAttendanceStatusConflict(effectiveStatus: BookingStatus) = Booki
 
 /**
  * The first rule that forbids recording attendance afterwards (DI-106), or null when it is allowed. The order is
- * part of the contract: the window, then the status, then the make-up block. The status conflict says why the
+ * part of the contract: the window, then the status. The status conflict says why the
  * booking is not unrecorded: cancelled, day not closed yet, or already marked (DI-109).
  *
  * The window is the one of Pendientes, [unrecordedLookbackStart], inclusive. There is no start-time check (the
- * lesson is over) and no capacity check (DI-98 does not apply). Make-ups arrive in iteration 6.
+ * lesson is over) and no capacity check (DI-98 does not apply).
  */
 fun lateAttendanceViolation(
     type: BookingType,
@@ -114,7 +112,6 @@ fun lateAttendanceViolation(
     return when {
         lessonDate < unrecordedLookbackStart(now.toLocalDate()) -> LateAttendanceWindowClosed()
         current != BookingStatus.UNRECORDED -> lateAttendanceStatusConflict(current)
-        type == BookingType.MAKEUP -> AttendanceCorrectionBlocked(LATE_ATTENDANCE_MAKEUP_MESSAGE)
         else -> null
     }
 }

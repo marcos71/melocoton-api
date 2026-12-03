@@ -115,4 +115,50 @@ class FixedBookingsTest {
         assertThat(lessonHasStarted(date("2026-11-18"), LocalTime.of(23, 0), now)).isTrue()
         assertThat(lessonHasStarted(date("2026-11-20"), LocalTime.of(0, 0), now)).isFalse()
     }
+
+    // ---- projectedFixedLessonDates (DI-165) ----
+
+    private fun projected(
+        from: LocalDate = now.toLocalDate(),
+        until: LocalDate,
+        monthlyStart: LocalDate = longAgo,
+        existing: List<ExistingBooking> = emptyList(),
+    ) = projectedFixedLessonDates(DayOfWeek.TUESDAY, LocalTime.of(18, 0), monthlyStart, now, from, until, existing)
+
+    @Test
+    fun `DI165_projectsTheFixedWeekdayBeyondTheGeneratedWindow`() {
+        val until = date("2027-03-19")
+
+        val result = projected(until = until)
+
+        assertThat(result).allMatch { it.dayOfWeek == DayOfWeek.TUESDAY }
+        assertThat(result).contains(date("2026-11-24"), date("2027-02-02"), date("2027-03-16"))
+        assertThat(result).hasSize(17)
+    }
+
+    @Test
+    fun `DI165_aDateWithABookingInTheFixedSlotIsNotProjected`() {
+        val existing = listOf(
+            ExistingBooking(date("2026-12-01"), BookingStatus.CANCELLED, CancellationReason.WORKSHOP_CLOSURE),
+            ExistingBooking(date("2026-12-08"), BookingStatus.SCHEDULED, null),
+        )
+
+        val result = projected(until = date("2026-12-15"), existing = existing)
+
+        assertThat(result).containsExactlyInAnyOrder(date("2026-11-24"), date("2026-12-15"))
+    }
+
+    @Test
+    fun `DI165_aDateCancelledByAnEnrollmentChangeIsProjected`() {
+        val existing = listOf(ExistingBooking(date("2026-12-01"), BookingStatus.CANCELLED, CancellationReason.ENROLLMENT_CHANGE))
+
+        assertThat(projected(until = date("2026-12-01"), existing = existing)).contains(date("2026-12-01"))
+    }
+
+    @Test
+    fun `DI165_nothingBeforeTheMonthlyStartDateNorBeforeFrom`() {
+        val result = projected(from = date("2026-12-08"), until = date("2026-12-29"), monthlyStart = date("2026-12-10"))
+
+        assertThat(result).containsExactlyInAnyOrder(date("2026-12-15"), date("2026-12-22"), date("2026-12-29"))
+    }
 }

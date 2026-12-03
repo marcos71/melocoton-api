@@ -256,6 +256,60 @@ class BookingEndpointTest(
         }
     }
 
+    // ---- make-up consequences (RF-49, D-37, DI-106) ----
+
+    private class MakeupFixture(val makeup: Long, val original: Long, val otherAbsence: Long)
+
+    /** A make-up of an October absence, with a second October absence that its result may also lose. */
+    private fun makeupOfOctober(slotId: Long, makeupStatus: String, makeupDate: LocalDate, originalStatus: String): MakeupFixture {
+        val student = fixtures.monthlyStudent(slotId)
+        val original = fixtures.booking(student, slotId, status = originalStatus, date = LocalDate.of(2026, 10, 8))
+        val otherAbsence = fixtures.booking(student, slotId, status = "ABSENT_RECOVERABLE", date = LocalDate.of(2026, 10, 22))
+        val makeup = fixtures.booking(
+            student, slotId, type = "MAKEUP", status = makeupStatus, originalBookingId = original, date = makeupDate,
+        )
+        return MakeupFixture(makeup, original, otherAbsence)
+    }
+
+    @Test
+    fun `CP06_presentInTheMakeupRecoversOneAbsenceAndLosesTheOther`() {
+        val fixture = makeupOfOctober(startedSlot, "SCHEDULED", today, "ABSENT_RECOVERABLE")
+
+        record(fixture.makeup, "PRESENT").hasStatus("PRESENT")
+
+        assertThat(statusOf(fixture.original)).isEqualTo("MADE_UP")
+        assertThat(statusOf(fixture.otherAbsence)).isEqualTo("NOT_RECOVERABLE")
+    }
+
+    @Test
+    fun `RF49_absentInTheMakeupLosesTheOriginal`() {
+        val fixture = makeupOfOctober(startedSlot, "SCHEDULED", today, "ABSENT_RECOVERABLE")
+
+        record(fixture.makeup, "ABSENT").hasStatus("ABSENT")
+
+        assertThat(statusOf(fixture.original)).isEqualTo("NOT_RECOVERABLE")
+        assertThat(statusOf(fixture.otherAbsence)).isEqualTo("NOT_RECOVERABLE")
+    }
+
+    @Test
+    fun `DI106_latePresentInAMakeupRecoversTheOriginal`() {
+        val fixture = makeupOfOctober(startedSlot, "UNRECORDED", today.minusDays(5), "NOT_RECOVERABLE")
+
+        late(fixture.makeup, "PRESENT").hasStatus("PRESENT")
+
+        assertThat(statusOf(fixture.original)).isEqualTo("MADE_UP")
+    }
+
+    @Test
+    fun `DI106_lateAbsentInAMakeupLosesTheOriginal`() {
+        val fixture = makeupOfOctober(startedSlot, "UNRECORDED", today.minusDays(5), "ABSENT_RECOVERABLE")
+
+        late(fixture.makeup, "ABSENT").hasStatus("ABSENT")
+
+        assertThat(statusOf(fixture.original)).isEqualTo("NOT_RECOVERABLE")
+        assertThat(statusOf(fixture.otherAbsence)).isEqualTo("NOT_RECOVERABLE")
+    }
+
     @Test
     fun `DI106_alreadyMarkedGets409`() {
         val bookingId = unrecorded(5, status = "PRESENT")

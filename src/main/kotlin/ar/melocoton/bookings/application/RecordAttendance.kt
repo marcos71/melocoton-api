@@ -7,20 +7,22 @@ import ar.melocoton.bookings.domain.BookingNotFound
 import ar.melocoton.shared.domain.WorkshopTime
 import ar.melocoton.slots.application.port.SlotRepository
 import ar.melocoton.slots.domain.Slot
+import ar.melocoton.students.application.port.StudentRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
 /**
- * CU-18 3 to 6 and 3a to 3c, RF-49 (without the make-up consequences, which arrive in iteration 6), CP-12:
- * a teacher marks or corrects the attendance of a booking on the day of the lesson.
+ * CU-18 3 to 6 and 3a to 3c, RF-49, CP-06, CP-12: a teacher marks or corrects the attendance of a booking
+ * on the day of the lesson. The result of a make-up reaches its original absence (D-37).
  *
- * Lock order: the slot, then the booking. The slot lock (D-43) is needed because correcting a drop-in
- * from Ausente to Presente takes a place. Iteration 6 will lock the student first, and it must stay
- * first in the order (DI-55).
+ * Lock order: the student, the slot, the booking, then the original booking of a make-up. The student
+ * comes first (DI-55). The slot lock (D-43) is needed because correcting a drop-in from Ausente to
+ * Presente takes a place.
  */
 @Service
 class RecordAttendance(
+    private val students: StudentRepository,
     private val slots: SlotRepository,
     private val bookings: BookingRepository,
     private val clock: Clock,
@@ -30,7 +32,9 @@ class RecordAttendance(
         val instant = clock.instant()
         val now = WorkshopTime.now(clock)
 
-        val slotId = bookings.findSlotId(bookingId) ?: throw BookingNotFound()
+        val unlocked = bookings.findById(bookingId) ?: throw BookingNotFound()
+        val slotId = unlocked.slotId
+        checkNotNull(students.lockById(unlocked.studentId)) { "Student ${unlocked.studentId} of booking $bookingId disappeared" }
         val slot = checkNotNull(slots.lockById(slotId)) { "Slot $slotId of booking $bookingId disappeared" }
         val booking = bookings.lockById(bookingId) ?: throw BookingNotFound()
 
@@ -43,7 +47,10 @@ class RecordAttendance(
             now = now,
             recordedAt = instant,
         )
-        if (changed) bookings.save(booking)
+        if (changed) {
+            bookings.save(booking)
+            bookings.applyMakeupResultToOriginal(booking)
+        }
         return booking
     }
 }

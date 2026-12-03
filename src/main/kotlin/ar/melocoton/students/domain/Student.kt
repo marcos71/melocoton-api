@@ -76,6 +76,14 @@ class Student(
     }
 
     /**
+     * Only an active monthly student requests make-ups (RN-03, RF-14).
+     *
+     * @throws EnrollmentTypeMismatch the student is drop-in
+     * @throws StudentInactive the student is inactive
+     */
+    fun requireCanRequestMakeup() = requireCanRequestMakeup(enrollmentType, active)
+
+    /**
      * Only an active student owns new pieces (RF-24).
      *
      * @throws StudentInactive the student is inactive
@@ -97,6 +105,22 @@ class Student(
         fixedSlotId = slotId
         return previous
     }
+}
+
+/** RN-03: only a monthly student has a make-up entitlement; a drop-in student has none. */
+fun hasMakeupEntitlement(enrollmentType: EnrollmentType): Boolean = enrollmentType == EnrollmentType.MONTHLY
+
+/**
+ * Only an active monthly student requests make-ups (RN-03, RF-14). For callers that hold a read profile, not a [Student].
+ *
+ * @throws EnrollmentTypeMismatch the student is drop-in
+ * @throws StudentInactive the student is inactive
+ */
+fun requireCanRequestMakeup(enrollmentType: EnrollmentType, active: Boolean) {
+    if (!hasMakeupEntitlement(enrollmentType)) {
+        throw EnrollmentTypeMismatch("Solo un alumno mensual puede pedir recuperaciones.")
+    }
+    if (!active) throw StudentInactive()
 }
 
 /** A student to be created (CU-02, RF-04, RF-05, DI-46): already validated, without an id. */
