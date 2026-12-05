@@ -2,6 +2,7 @@ package ar.melocoton.students.application
 
 import ar.melocoton.auth.application.port.UserAccountRepository
 import ar.melocoton.auth.domain.AccountInvited
+import ar.melocoton.auth.domain.EmailAlreadyUsed
 import ar.melocoton.auth.domain.NewAccount
 import ar.melocoton.shared.application.port.DomainEvents
 import ar.melocoton.shared.domain.WorkshopTime
@@ -40,7 +41,9 @@ class CreateStudent(
         val today = LocalDate.now(clock.withZone(WorkshopTime.ZONE))
         val new = NewStudent.create(name, email, phone, enrollmentType, monthlyStartDate, today)
 
-        // A taken email fails here with EmailAlreadyUsed: the unique index is the only check (DI-34).
+        // A student's email is reported with the student's id and name (DI-59). Any other taken email, or a race with this
+        // check, fails at the unique index as EmailAlreadyUsed without details (DI-34).
+        studentQueries.findOwnerByEmail(new.email)?.let { throw EmailAlreadyUsed(it) }
         val account = accounts.create(NewAccount.student(new.name, new.email, new.phone, now))
         students.create(new.toStudent(account.id))
         events.publish(AccountInvited(account.id, now))

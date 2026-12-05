@@ -20,8 +20,9 @@ import java.time.LocalTime
 import java.time.YearMonth
 
 /**
- * Who pays: a student with what the payment rules need to know. For a drop-in student the account has no
- * spans; for a monthly one it has one open span from the monthly start date (iteration 5).
+ * Who pays: a student with what the payment rules need to know. The account has the spans of the student
+ * (closed ones from the audit, an open one while active and monthly), so a drop-in student who was never
+ * monthly has none; [active] still decides who can be charged (DI-112).
  * The rules are the domain's [standingOf], [payablePeriodsOf], [payableDropInBookingsOf] and [listedDropInBookingsOf];
  * these methods only pass the payer's state to them.
  */
@@ -35,10 +36,14 @@ data class Payer(
     private val monthly get() = enrollmentType == EnrollmentType.MONTHLY
 
     fun standing(paymentDueDay: Int, today: LocalDate): MonthlyStanding? =
-        account.standingOf(active, monthly, paymentDueDay, today)
+        account.standingOf(paymentDueDay, today)
+
+    /** The standing the "who owes" list shows: a monthly student always has one, a drop-in only while it owes a past span (DI-174). */
+    fun listedStanding(paymentDueDay: Int, today: LocalDate): MonthlyStanding? =
+        standing(paymentDueDay, today)?.takeIf { monthly || it.owedMonths.isNotEmpty() }
 
     fun payablePeriods(paymentDueDay: Int, today: LocalDate): List<PayablePeriod> =
-        account.payablePeriodsOf(active, monthly, paymentDueDay, today)
+        account.payablePeriodsOf(active, paymentDueDay, today)
 
     fun payableDropInBookings(bookings: List<DropInBookingPayment>): List<DropInBookingPayment> =
         payableDropInBookingsOf(active, bookings) { it.cancelled }

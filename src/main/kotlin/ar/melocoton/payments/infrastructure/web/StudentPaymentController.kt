@@ -32,7 +32,7 @@ class StudentPaymentController(
     @Operation(
         operationId = "getStudentPayments",
         summary = "A student's payments and standing (CU-17 2c, RN-12, RN-11)",
-        description = "paymentStanding and owedMonths are null and empty for a drop-in or an inactive student (DI-121, DI-122). " +
+        description = "paymentStanding and owedMonths are null and empty only when the student has no monthly span at all (DI-111, DI-174). " +
             "A drop-in student also gets each of their classes with its prepayment status.",
     )
     @ApiResponses(

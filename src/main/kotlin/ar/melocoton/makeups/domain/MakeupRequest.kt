@@ -13,6 +13,9 @@ enum class RequestCloseReason {
     CANCELLATION, TARGET_UNAVAILABLE,
 }
 
+/** What [MakeupRequest.closeFor] did: closed it for the workshop's reason, found it already due, or found it resolved. */
+enum class RequestCloseOutcome { CLOSED, EXPIRED, NOT_OPEN }
+
 /** The lesson a request would book: the target while pending, the teacher's proposal once counter-proposed. */
 data class LessonToBook(val slotId: Long, val date: LocalDate, val startsAt: LocalDateTime)
 
@@ -85,6 +88,9 @@ class MakeupRequest(
         return true
     }
 
+    /** Whether the lesson this request would book is in [slotId]: the target while pending, the proposal once counter-proposed. */
+    fun targets(slotId: Long): Boolean = lessonToBook.slotId == slotId
+
     fun requireOwnedBy(studentId: Long) {
         if (this.studentId != studentId) throw RequestNotOwned()
     }
@@ -146,6 +152,21 @@ class MakeupRequest(
         close(MakeupRequestStatus.CANCELLED, RequestCloseReason.CANCELLATION, by, at)
     }
 
+    /**
+     * The workshop closes an open request: the student withdrew, changed type, or the slot was deactivated or
+     * closed. A request that is already due is stored as expired, which is its effective truth (RN-21).
+     *
+     * @return [RequestCloseOutcome.CLOSED] or [RequestCloseOutcome.EXPIRED] when the request changed and has to be
+     *   saved; [RequestCloseOutcome.NOT_OPEN] when it was already resolved and nothing changed
+     */
+    fun closeFor(reason: RequestCloseReason, at: Instant, now: LocalDateTime): RequestCloseOutcome {
+        require(reason in WORKSHOP_SIDE_REASONS) { "$reason is not a reason the workshop closes a request for" }
+        if (expireIfDue(now, at)) return RequestCloseOutcome.EXPIRED
+        if (!isOpen(now)) return RequestCloseOutcome.NOT_OPEN
+        close(MakeupRequestStatus.CANCELLED, reason, by = null, at = at)
+        return RequestCloseOutcome.CLOSED
+    }
+
     /** The make-up booking of an approved request was cancelled, so the request closes with it. */
     fun closeBecauseBookingCancelled(at: Instant) {
         if (status != MakeupRequestStatus.APPROVED) throw MakeupRequestStatusConflict(ALREADY_RESOLVED_MESSAGE)
@@ -192,6 +213,12 @@ class MakeupRequest(
     }
 
     private companion object {
+        val WORKSHOP_SIDE_REASONS = setOf(
+            RequestCloseReason.WITHDRAWAL,
+            RequestCloseReason.ENROLLMENT_CHANGE,
+            RequestCloseReason.SLOT_DEACTIVATED,
+            RequestCloseReason.WORKSHOP_CLOSURE,
+        )
         const val EXPIRED_MESSAGE = "La solicitud venció."
         const val ALREADY_RESOLVED_MESSAGE = "La solicitud ya fue resuelta."
         const val AWAITING_STUDENT_MESSAGE = "La solicitud tiene una contrapropuesta que espera la respuesta del alumno."

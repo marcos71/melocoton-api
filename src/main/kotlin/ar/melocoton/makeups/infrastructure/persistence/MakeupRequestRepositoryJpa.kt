@@ -69,6 +69,16 @@ class MakeupRequestRepositoryJpa(
             lock = true,
         )
 
+    override fun findOpenByStudent(studentId: Long): MakeupRequest? =
+        find("r.student_id = ? AND r.status IN (?, ?)", studentId, MakeupRequestStatus.PENDING.name, MakeupRequestStatus.COUNTER_PROPOSED.name)
+
+    override fun findOpenStudentIdsTargeting(slotId: Long): Set<Long> = jdbc.query(
+        """SELECT student_id FROM makeup_request
+           WHERE (status = ? AND target_slot_id = ?) OR (status = ? AND proposed_slot_id = ?)""",
+        { rs, _ -> rs.getLong("student_id") },
+        MakeupRequestStatus.PENDING.name, slotId, MakeupRequestStatus.COUNTER_PROPOSED.name, slotId,
+    ).toSet()
+
     override fun lockByMakeupBookingId(bookingId: Long): MakeupRequest? =
         find("r.makeup_booking_id = ?", bookingId, lock = true)
 

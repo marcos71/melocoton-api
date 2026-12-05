@@ -4,6 +4,8 @@ import ar.melocoton.bookings.domain.BookingType
 import ar.melocoton.payments.domain.PaymentStanding
 import ar.melocoton.shared.domain.PersonName
 import ar.melocoton.shared.infrastructure.web.EMAIL_WITH_DOMAIN_DOT
+import ar.melocoton.students.application.EnrollmentChange
+import ar.melocoton.students.application.EnrollmentChangeImpact
 import ar.melocoton.students.application.port.FixedSlotSummary
 import ar.melocoton.students.application.port.StudentDirectoryEntry
 import ar.melocoton.students.application.port.StudentProfile
@@ -69,6 +71,9 @@ class UpdateStudentRequest(
     }
 }
 
+/** Body of POST /api/v1/students/{id}/reactivate and of POST .../change-enrollment-type: the enrollment type to take. */
+class EnrollmentTypeRequest(val enrollmentType: EnrollmentType)
+
 /** A student's fixed slot. */
 data class FixedSlotResponse(
     val id: Long,
@@ -97,6 +102,32 @@ data class StudentDirectoryEntryResponse(
     val active: Boolean,
 )
 
+/** The student after an enrollment change, and what it cancelled. */
+data class EnrollmentChangeResponse(
+    val student: StudentProfileResponse,
+    val cancelled: CancelledResponse,
+    @field:Schema(description = "1 when the student's pending withdrawal request was closed (DI-190), 0 otherwise")
+    val closedWithdrawalRequests: Int,
+)
+
+/** What an enrollment change would do. The lists that do not apply to the direction are empty. */
+data class EnrollmentChangeImpactResponse(
+    val studentId: Long,
+    val name: String,
+    val from: EnrollmentType,
+    val to: EnrollmentType,
+    val fixedSlot: FixedSlotResponse?,
+    val fixedBookings: List<UpcomingLessonResponse>,
+    val makeupBookings: List<UpcomingLessonResponse>,
+    val openMakeupRequest: OpenMakeupRequestResponse?,
+    @field:Schema(description = "True when a change to DROP_IN would close the student's pending withdrawal request (DI-190)")
+    val pendingWithdrawalRequest: Boolean,
+    @field:Schema(description = "Future drop-in bookings a change to MONTHLY cancels; the payment stays (DI-136)")
+    val dropInBookings: List<DropInBookingImpactResponse>,
+)
+
+data class DropInBookingImpactResponse(val lesson: UpcomingLessonResponse, val prepaid: Boolean)
+
 /** A student's profile data. */
 data class StudentProfileResponse(
     val id: Long,
@@ -110,7 +141,7 @@ data class StudentProfileResponse(
     val fixedSlot: FixedSlotResponse?,
     @field:Schema(description = "Scheduled classes that have not started, by date and start time")
     val upcomingLessons: List<UpcomingLessonResponse>,
-    @field:Schema(description = "Al día or Adeuda (RN-12). Null for a drop-in or an inactive student (DI-121, DI-122)")
+    @field:Schema(description = "Al día or Adeuda (RN-12). Null only when the student has no monthly span at all, current or closed (DI-111, DI-174)")
     val paymentStanding: PaymentStanding?,
     @field:ArraySchema(schema = Schema(type = "string", pattern = "^\\d{4}-\\d{2}$", example = "2026-10"), arraySchema = Schema(description = "Months owed, oldest first; empty when up to date or without standing"))
     val owedMonths: List<YearMonth>,
@@ -167,4 +198,19 @@ fun StudentProfile.toResponse() = StudentProfileResponse(
     upcomingLessons = upcomingLessons.map { it.toResponse() },
     paymentStanding = monthlyStanding?.standing,
     owedMonths = monthlyStanding?.owedMonths.orEmpty(),
+)
+
+fun EnrollmentChange.toResponse() = EnrollmentChangeResponse(student.toResponse(), cancelled.toResponse(closedMakeupRequests), closedWithdrawalRequests)
+
+fun EnrollmentChangeImpact.toResponse() = EnrollmentChangeImpactResponse(
+    studentId = studentId,
+    name = name,
+    from = from,
+    to = to,
+    fixedSlot = fixedSlot?.toResponse(),
+    fixedBookings = fixedBookings.map { it.toResponse() },
+    makeupBookings = makeupBookings.map { it.toResponse() },
+    openMakeupRequest = openMakeupRequest?.toResponse(),
+    pendingWithdrawalRequest = pendingWithdrawalRequest,
+    dropInBookings = dropInBookings.map { DropInBookingImpactResponse(it.lesson.toResponse(), it.prepaid) },
 )

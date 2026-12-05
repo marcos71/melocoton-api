@@ -27,7 +27,7 @@ data class DropInBookingPaymentResponse(
 
 /**
  * A student's payments and standing. An empty `payments` means no payment recorded yet. The standing is
- * null for a drop-in or an inactive student (DI-121, DI-122); `dropInBookings` has the drop-in classes that
+ * null only when the student has no monthly span at all (DI-111, DI-174); `dropInBookings` has the drop-in classes that
  * are not cancelled and is empty for a monthly student.
  */
 data class StudentPaymentsResponse(

@@ -4,6 +4,7 @@ import ar.melocoton.bookings.application.port.BookingRepository
 import ar.melocoton.bookings.domain.CancellationReason
 import ar.melocoton.bookings.domain.RollingWindow
 import ar.melocoton.bookings.domain.firstUnstartedLessonDate
+import ar.melocoton.payments.application.port.PaymentQueries
 import ar.melocoton.settings.application.port.SettingsRepository
 import ar.melocoton.shared.domain.WorkshopTime
 import ar.melocoton.slots.application.port.SlotRepository
@@ -25,6 +26,8 @@ class FixedSlotAssignment(val slot: Slot, val overbookedLessons: List<LessonOccu
  * rolling window are generated even over capacity, when drop-ins took some dates. When the student had another
  * slot, its scheduled fixed bookings of lessons that have not started are cancelled by enrollment change.
  *
+ * A debt from a closed monthly span blocks the assignment until it is paid (DI-110, DI-175).
+ *
  * Lock order (every booking use case): the student, then the slots by ascending id.
  */
 @Service
@@ -33,6 +36,7 @@ class AssignFixedSlot(
     private val slots: SlotRepository,
     private val bookings: BookingRepository,
     private val settings: SettingsRepository,
+    private val payments: PaymentQueries,
     private val clock: Clock,
 ) {
     private val generation = FixedBookingGeneration(bookings)
@@ -42,6 +46,7 @@ class AssignFixedSlot(
         val now = WorkshopTime.now(clock)
         val student = students.lockById(studentId) ?: throw StudentNotFound()
         student.requireCanHaveFixedSlot()
+        requireNoDebtFromClosedSpans(payments, studentId, settings.get().paymentDueDay, now.toLocalDate())
 
         val previousSlotId = student.fixedSlotId
         val locked = listOfNotNull(previousSlotId, slotId).distinct().sorted().associateWith { slots.lockById(it) }

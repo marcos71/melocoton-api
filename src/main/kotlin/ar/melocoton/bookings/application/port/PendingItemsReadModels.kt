@@ -2,6 +2,7 @@ package ar.melocoton.bookings.application.port
 
 import ar.melocoton.makeups.application.port.MakeupRequestRow
 import ar.melocoton.payments.domain.PaymentStanding
+import ar.melocoton.students.application.port.WithdrawalRequestRow
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -20,13 +21,17 @@ data class UnrecordedBookingRow(
 /** A pending make-up request with the payment standing of its student (DI-154). */
 data class PendingMakeupRequest(val request: MakeupRequestRow, val paymentStanding: PaymentStanding?)
 
+/** A pending withdrawal request with the payment standing of its student, so the teacher sees what they owe (DI-96). */
+data class PendingWithdrawalRequest(val row: WithdrawalRequestRow, val paymentStanding: PaymentStanding?)
+
 /**
  * The Pendientes read. Each group is a named property so later groups can be added beside it (DI-96).
- * [makeupRequests] is empty for the assistant teacher (DI-154).
+ * [makeupRequests] and [withdrawalRequests] are empty for the assistant teacher (DI-154, DI-96).
  */
 data class PendingItems(
     val unrecordedBookings: List<UnrecordedBookingRow>,
     val makeupRequests: List<PendingMakeupRequest> = emptyList(),
+    val withdrawalRequests: List<PendingWithdrawalRequest> = emptyList(),
 ) {
-    val total: Int get() = unrecordedBookings.size + makeupRequests.size
+    val total: Int get() = unrecordedBookings.size + makeupRequests.size + withdrawalRequests.size
 }

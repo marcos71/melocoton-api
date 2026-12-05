@@ -81,6 +81,8 @@ class SecurityConfig {
                 authorize("/api/v1/payment-standings", hasRole("LEAD_TEACHER"))
                 // Make-up requests are managed by the lead teacher; the student's own routes are under /students/me.
                 authorize("/api/v1/makeup-requests/**", hasRole("LEAD_TEACHER"))
+                // Withdrawal requests are applied by the lead teacher; the student's own routes are under /students/me.
+                authorize("/api/v1/withdrawal-requests/**", hasRole("LEAD_TEACHER"))
                 authorize("/api/**", authenticated)
                 // Outside the API: Swagger UI, the OpenAPI document and Spring's error page.
                 authorize(anyRequest, permitAll)

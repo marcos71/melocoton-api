@@ -475,4 +475,70 @@ class SchemaConstraintsTest(@Autowired private val jdbc: JdbcTemplate) {
             jdbc.update("INSERT INTO ai_call (student_id, created_at, result, input_tokens) VALUES (?, now(), 'OK', -1)", student)
         }
     }
+
+    // --- Iteration 7a: withdrawal requests and closed spans ---------------------------------
+
+    private fun insertWithdrawalRequest(studentId: Long, status: String) = jdbc.update(
+        "INSERT INTO withdrawal_request (student_id, status, created_by, created_at) VALUES (?, ?, ?, now())",
+        studentId, status, studentId,
+    )
+
+    @Test
+    fun `RF20_secondPendingWithdrawalRequestIsRejectedByTheIndex`() {
+        val student = f.monthlyStudent()
+        insertWithdrawalRequest(student, "PENDING")
+
+        assertFailsWithSqlState(UNIQUE_VIOLATION) { insertWithdrawalRequest(student, "PENDING") }
+    }
+
+    @Test
+    fun `RF20_anAppliedAndAPendingRequestCanCoexist`() {
+        val student = f.monthlyStudent()
+        insertWithdrawalRequest(student, "APPLIED")
+        insertWithdrawalRequest(student, "PENDING")
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM withdrawal_request WHERE student_id = ?", Int::class.java, student))
+            .isEqualTo(2)
+    }
+
+    private fun insertAudit(studentId: Long, event: String, enrollmentType: String?, spanStart: String?, spanEnd: String?) = jdbc.update(
+        """INSERT INTO student_audit (student_id, event, occurred_at, user_id, enrollment_type, closed_span_start, closed_span_end)
+           VALUES (?, ?, now(), ?, ?, ?::date, ?::date)""",
+        studentId, event, studentId, enrollmentType, spanStart, spanEnd,
+    )
+
+    @Test
+    fun `DI111_auditSpanNeedsBothEnds`() {
+        val student = f.monthlyStudent()
+
+        assertFailsWithSqlState(CHECK_VIOLATION) { insertAudit(student, "WITHDRAWAL", null, "2026-03-01", null) }
+    }
+
+    @Test
+    fun `DI111_auditSpanEndsAfterItStarts`() {
+        val student = f.monthlyStudent()
+
+        assertFailsWithSqlState(CHECK_VIOLATION) { insertAudit(student, "WITHDRAWAL", null, "2026-03-10", "2026-03-09") }
+    }
+
+    @Test
+    fun `DI111_reactivationClosesNoSpan`() {
+        val student = f.monthlyStudent()
+
+        assertFailsWithSqlState(CHECK_VIOLATION) { insertAudit(student, "REACTIVATION", "MONTHLY", "2026-03-01", "2026-03-31") }
+    }
+
+    @Test
+    fun `DI111_aWithdrawalReportsNoEnrollmentType`() {
+        val student = f.monthlyStudent()
+
+        assertFailsWithSqlState(CHECK_VIOLATION) { insertAudit(student, "WITHDRAWAL", "MONTHLY", null, null) }
+    }
+
+    @Test
+    fun `DI111_anEnrollmentChangeReportsTheNewEnrollmentType`() {
+        val student = f.monthlyStudent()
+
+        assertFailsWithSqlState(CHECK_VIOLATION) { insertAudit(student, "ENROLLMENT_CHANGE", null, null, null) }
+    }
 }

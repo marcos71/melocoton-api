@@ -8,6 +8,8 @@ import ar.melocoton.bookings.domain.prepaymentStatusOf
 import ar.melocoton.bookings.domain.requireFreePlace
 import ar.melocoton.bookings.domain.requireNotAlreadyBooked
 import ar.melocoton.bookings.domain.requireValidDropInDate
+import ar.melocoton.payments.application.port.PaymentQueries
+import ar.melocoton.settings.application.port.SettingsRepository
 import ar.melocoton.shared.domain.WorkshopTime
 import ar.melocoton.slots.application.port.SlotRepository
 import ar.melocoton.slots.domain.Slot
@@ -33,6 +35,8 @@ data class DropInBooking(val booking: Booking) {
  * pass (CP-01). The result says whether the class is prepaid, so the teacher is warned when it is not (CU-04 3d,
  * DI-125); the warning never blocks the booking (D-14).
  *
+ * A debt from a closed monthly span blocks the booking until it is paid (DI-110, DI-175).
+ *
  * Lock order: the student, then the slot.
  */
 @Service
@@ -40,6 +44,8 @@ class BookDropInClass(
     private val students: StudentRepository,
     private val slots: SlotRepository,
     private val bookings: BookingRepository,
+    private val settings: SettingsRepository,
+    private val payments: PaymentQueries,
     private val clock: Clock,
 ) {
     @Transactional
@@ -47,6 +53,7 @@ class BookDropInClass(
         val now = WorkshopTime.now(clock)
         val student = students.lockById(studentId) ?: throw StudentNotFound()
         student.requireCanBookDropIn()
+        requireNoDebtFromClosedSpans(payments, studentId, settings.get().paymentDueDay, now.toLocalDate())
 
         val slot = slots.lockById(slotId) ?: throw SlotNotFound()
         slot.requireAcceptsBookings()

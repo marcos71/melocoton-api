@@ -1,12 +1,15 @@
 package ar.melocoton.students.infrastructure.persistence
 
+import ar.melocoton.auth.domain.EmailOwner
 import ar.melocoton.bookings.domain.BookingStatus
 import ar.melocoton.bookings.domain.BookingType
+import ar.melocoton.pieces.domain.PieceStatus
 import ar.melocoton.students.application.port.FixedSlotSummary
 import ar.melocoton.students.application.port.StudentDirectoryEntry
 import ar.melocoton.students.application.port.StudentProfile
 import ar.melocoton.students.application.port.StudentQueries
 import ar.melocoton.students.application.port.StudentSummary
+import ar.melocoton.students.application.port.UnfinishedPiece
 import ar.melocoton.students.application.port.UpcomingLesson
 import ar.melocoton.students.domain.EnrollmentType
 import ar.melocoton.students.domain.StudentFilter
@@ -73,6 +76,20 @@ class StudentQueriesJdbc(private val jdbc: JdbcTemplate) : StudentQueries {
         },
         id, BookingStatus.SCHEDULED.name, fromDate,
     )
+
+    override fun findUnfinishedPieces(studentId: Long): List<UnfinishedPiece> = jdbc.query(
+        """SELECT id, name, status FROM piece
+           WHERE student_id = ? AND status <> ? AND voided_at IS NULL
+           ORDER BY created_at, id""",
+        { rs, _ -> UnfinishedPiece(rs.getLong("id"), rs.getString("name"), PieceStatus.valueOf(rs.getString("status"))) },
+        studentId, PieceStatus.FINISHED.name,
+    )
+
+    override fun findOwnerByEmail(email: String): EmailOwner? = jdbc.query(
+        "SELECT u.id, u.name FROM app_user u JOIN student s ON s.user_id = u.id WHERE lower(u.email) = lower(?)",
+        { rs, _ -> EmailOwner(rs.getLong("id"), rs.getString("name")) },
+        email,
+    ).singleOrNull()
 
     private companion object {
         const val PROFILE_SELECT = """

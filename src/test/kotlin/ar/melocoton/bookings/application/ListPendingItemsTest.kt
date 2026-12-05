@@ -10,6 +10,7 @@ import ar.melocoton.settings.application.port.SettingsRepository
 import ar.melocoton.shared.domain.Role
 import ar.melocoton.shared.domain.WorkshopTime
 import ar.melocoton.students.application.port.StudentRepository
+import ar.melocoton.students.application.port.WithdrawalRequestQueries
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -32,6 +33,7 @@ class ListPendingItemsTest(
     @Autowired private val bookings: BookingRepository,
     @Autowired private val students: StudentRepository,
     @Autowired private val makeupQueries: MakeupRequestQueries,
+    @Autowired private val withdrawalQueries: WithdrawalRequestQueries,
     @Autowired private val payments: PaymentQueries,
     @Autowired private val settings: SettingsRepository,
     @Autowired private val jdbc: JdbcTemplate,
@@ -44,7 +46,7 @@ class ListPendingItemsTest(
         return Clock.fixed(instant, ZoneOffset.UTC)
     }
 
-    private fun useCaseAt(time: String) = ListPendingItems(queries, makeupQueries, payments, settings, useCaseClockAt(time))
+    private fun useCaseAt(time: String) = ListPendingItems(queries, makeupQueries, withdrawalQueries, payments, settings, useCaseClockAt(time))
 
     private fun slot(start: String = "18:00", end: String = "20:00"): Long = jdbc.queryForObject(
         "INSERT INTO slot (day_of_week, start_time, end_time) VALUES (2, ?::time, ?::time) RETURNING id",

@@ -2,7 +2,9 @@ package ar.melocoton.slots.infrastructure.web
 
 import ar.melocoton.shared.infrastructure.web.ErrorResponse
 import ar.melocoton.slots.application.CreateSlot
+import ar.melocoton.slots.application.DeactivateSlot
 import ar.melocoton.slots.application.GetSlot
+import ar.melocoton.slots.application.GetSlotDeactivationImpact
 import ar.melocoton.slots.application.ListSlots
 import ar.melocoton.slots.application.UpdateSlot
 import ar.melocoton.slots.domain.SlotChange
@@ -35,6 +37,8 @@ class SlotController(
     private val listSlots: ListSlots,
     private val getSlot: GetSlot,
     private val updateSlot: UpdateSlot,
+    private val getSlotDeactivationImpact: GetSlotDeactivationImpact,
+    private val deactivateSlot: DeactivateSlot,
 ) {
 
     @PostMapping
@@ -137,4 +141,47 @@ class SlotController(
             id,
             SlotChange(request.dayOfWeek, request.startTime, request.endTime),
         ).toResponse()
+
+    @GetMapping("/{id}/deactivation-impact")
+    @Operation(
+        operationId = "getSlotDeactivationImpact",
+        summary = "What deactivating the slot would do (CU-03 E2, RF-06, RN-17 4c, DI-180)",
+        description = "The fixed students, the future fixed bookings, and the make-up, drop-in and open-request lessons, with the students' phones to warn them.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "The impact"),
+        ApiResponse(
+            responseCode = "404",
+            description = "not_found",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description = "status_conflict: the slot is already deactivated and has nothing left to release",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
+    )
+    fun deactivationImpact(@PathVariable id: Long): SlotDeactivationImpactResponse = getSlotDeactivationImpact.get(id).toResponse()
+
+    @PostMapping("/{id}/deactivate")
+    @Operation(
+        operationId = "deactivateSlot",
+        summary = "Deactivate a slot for good (CU-03 E2, RF-06, D-26, DI-61, DI-65, DI-180)",
+        description = "Fixed students stay monthly without a fixed slot; future fixed, make-up and drop-in bookings are cancelled with the entitlement returned; " +
+            "open requests that target the slot are cancelled. Past lessons are untouched. If it fails midway, repeating the request completes it.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "The slot and what was released and cancelled"),
+        ApiResponse(
+            responseCode = "404",
+            description = "not_found",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description = "status_conflict: the slot is already deactivated and has nothing left to release",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
+    )
+    fun deactivate(@PathVariable id: Long): SlotDeactivationResponse = deactivateSlot.deactivate(id).toResponse()
 }

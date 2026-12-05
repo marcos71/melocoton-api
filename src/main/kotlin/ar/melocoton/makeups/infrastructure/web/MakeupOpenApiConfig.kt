@@ -1,7 +1,7 @@
 package ar.melocoton.makeups.infrastructure.web
 
 import ar.melocoton.bookings.domain.LateCancellationDetails
-import ar.melocoton.makeups.domain.InArrearsDetails
+import ar.melocoton.shared.domain.InArrearsDetails
 import io.swagger.v3.core.converter.ModelConverters
 import io.swagger.v3.oas.models.Components
 import org.springdoc.core.customizers.OpenApiCustomizer

@@ -254,4 +254,31 @@ class SlotTest {
 
     private fun catchBusinessError(block: () -> Unit): ar.melocoton.shared.domain.BusinessRuleViolation =
         org.assertj.core.api.Assertions.catchThrowableOfType(ar.melocoton.shared.domain.BusinessRuleViolation::class.java) { block() }
+
+    // ---- RF-06: deactivating (DI-65, DI-179) ----
+
+    @Test
+    fun `RF06_deactivatingAnActiveSlotMakesItInactive`() {
+        val slot = slot()
+
+        slot.deactivate { error("leftovers are asked only for an inactive slot") }
+
+        assertThat(slot.active).isFalse()
+    }
+
+    @Test
+    fun `RF06_deactivatingAnInactiveSlotWithoutLeftoversIsAConflict`() {
+        assertThatThrownBy { slot(active = false).deactivate { false } }.isInstanceOfSatisfying(SlotAlreadyInactive::class.java) {
+            assertThat(it.code).isEqualTo("status_conflict")
+        }
+    }
+
+    @Test
+    fun `RF06_deactivatingAnInactiveSlotWithLeftoversCompletes`() {
+        val slot = slot(active = false)
+
+        slot.deactivate { true }
+
+        assertThat(slot.active).isFalse()
+    }
 }

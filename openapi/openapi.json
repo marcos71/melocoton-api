@@ -1285,7 +1285,7 @@
     },
     "/api/v1/payment-standings" : {
       "get" : {
-        "description" : "Drop-in and inactive students have no standing and are not listed (DI-121, DI-122). standing and studentId narrow the list when sent.",
+        "description" : "Inactive students are not listed (DI-122); a drop-in student is listed only with debt from a closed span (DI-174). standing and studentId narrow the list when sent.",
         "operationId" : "listPaymentStandings",
         "parameters" : [ {
           "in" : "query",
@@ -2458,6 +2458,130 @@
         "tags" : [ "Slots" ]
       }
     },
+    "/api/v1/slots/{id}/deactivate" : {
+      "post" : {
+        "description" : "Fixed students stay monthly without a fixed slot; future fixed, make-up and drop-in bookings are cancelled with the entitlement returned; open requests that target the slot are cancelled. Past lessons are untouched. If it fails midway, repeating the request completes it.",
+        "operationId" : "deactivateSlot",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SlotDeactivationResponse"
+                }
+              }
+            },
+            "description" : "The slot and what was released and cancelled"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the slot is already deactivated and has nothing left to release"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Deactivate a slot for good (CU-03 E2, RF-06, D-26, DI-61, DI-65, DI-180)",
+        "tags" : [ "Slots" ]
+      }
+    },
+    "/api/v1/slots/{id}/deactivation-impact" : {
+      "get" : {
+        "description" : "The fixed students, the future fixed bookings, and the make-up, drop-in and open-request lessons, with the students' phones to warn them.",
+        "operationId" : "getSlotDeactivationImpact",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SlotDeactivationImpactResponse"
+                }
+              }
+            },
+            "description" : "The impact"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the slot is already deactivated and has nothing left to release"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "What deactivating the slot would do (CU-03 E2, RF-06, RN-17 4c, DI-180)",
+        "tags" : [ "Slots" ]
+      }
+    },
     "/api/v1/students" : {
       "get" : {
         "description" : "status defaults to ACTIVE. enrollmentType and slotId (the fixed slot) narrow the list when sent.",
@@ -2591,7 +2715,7 @@
                 }
               }
             },
-            "description" : "email_already_used"
+            "description" : "email_already_used: details is EmailAlreadyUsedDetails, with the studentId and studentName, when the account is a student's (DI-59)"
           },
           "429" : {
             "content" : {
@@ -3556,9 +3680,162 @@
         "tags" : [ "My pieces" ]
       }
     },
+    "/api/v1/students/me/withdrawal-requests" : {
+      "get" : {
+        "operationId" : "listMyWithdrawalRequests",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyWithdrawalRequestsResponse"
+                }
+              }
+            },
+            "description" : "The requests"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The student's withdrawal requests, newest first, and whether they can ask for one (CU-10, DI-176)",
+        "tags" : [ "My withdrawal requests" ]
+      },
+      "post" : {
+        "description" : "Only a monthly student with a fixed slot. One pending request at a time (RN-07).",
+        "operationId" : "requestMyWithdrawal",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WithdrawalReasonRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WithdrawalRequestResponse"
+                }
+              }
+            },
+            "description" : "The pending request"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: the reason has more than 500 characters"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "withdrawal_already_requested. not_monthly_with_fixed_slot: a drop-in student, or one without a fixed slot. student_inactive"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Ask the lead teacher for the withdrawal (CU-10, RF-20)",
+        "tags" : [ "My withdrawal requests" ]
+      }
+    },
+    "/api/v1/students/me/withdrawal-requests/{requestId}/cancel" : {
+      "post" : {
+        "operationId" : "cancelMyWithdrawalRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WithdrawalRequestResponse"
+                }
+              }
+            },
+            "description" : "The cancelled request"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the request does not exist or is another student's"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the request is not pending any more"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Take back a pending withdrawal request (CU-10, RF-20)",
+        "tags" : [ "My withdrawal requests" ]
+      }
+    },
     "/api/v1/students/{id}" : {
       "get" : {
-        "description" : "paymentStanding and owedMonths are null and empty for a drop-in or an inactive student (DI-121, DI-122).",
+        "description" : "paymentStanding and owedMonths are null and empty only when the student has no monthly span at all; an inactive or drop-in student with closed spans keeps the debt of those spans (DI-111, DI-174).",
         "operationId" : "getStudent",
         "parameters" : [ {
           "in" : "path",
@@ -3779,6 +4056,78 @@
         "tags" : [ "Make-ups" ]
       }
     },
+    "/api/v1/students/{id}/change-enrollment-type" : {
+      "post" : {
+        "description" : "To DROP_IN: the fixed slot goes, future fixed and make-up bookings are cancelled with the entitlement returned and the open request closes. To MONTHLY: future drop-in bookings are cancelled; payments stay. A MONTHLY student starts today.",
+        "operationId" : "changeEnrollmentType",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EnrollmentTypeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EnrollmentChangeResponse"
+                }
+              }
+            },
+            "description" : "The student and what was cancelled"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the student already has that type. student_inactive"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Change a student's enrollment type (CU-02 M1, RF-05, D-26, DI-136)",
+        "tags" : [ "Students" ]
+      }
+    },
     "/api/v1/students/{id}/drop-in-bookings" : {
       "post" : {
         "description" : "The date must fall on the slot's weekday, be at most 3 months ahead, and the lesson must not have started. A drop-in booking never exceeds the slot's capacity. The response has the prepayment status: a new booking is NOT_PREPAID, which is a warning for the teacher and never blocks the booking (D-14, DI-125).",
@@ -3949,6 +4298,86 @@
         } ],
         "summary" : "Cancel a student's drop-in class (RF-52, DI-44)",
         "tags" : [ "Bookings" ]
+      }
+    },
+    "/api/v1/students/{id}/enrollment-change-impact" : {
+      "get" : {
+        "description" : "To DROP_IN: the fixed slot, the future fixed and make-up bookings and the open request. To MONTHLY: the future drop-in bookings with their prepayment.",
+        "operationId" : "getEnrollmentChangeImpact",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY", "DROP_IN" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EnrollmentChangeImpactResponse"
+                }
+              }
+            },
+            "description" : "The impact"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: to is missing or invalid"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the student already has that type. student_inactive"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "What changing the enrollment type would do (CU-02 M1, RF-05, D-26, DI-136)",
+        "tags" : [ "Students" ]
       }
     },
     "/api/v1/students/{id}/fixed-slot" : {
@@ -4416,7 +4845,7 @@
     },
     "/api/v1/students/{id}/payments" : {
       "get" : {
-        "description" : "paymentStanding and owedMonths are null and empty for a drop-in or an inactive student (DI-121, DI-122). A drop-in student also gets each of their classes with its prepayment status.",
+        "description" : "paymentStanding and owedMonths are null and empty only when the student has no monthly span at all (DI-111, DI-174). A drop-in student also gets each of their classes with its prepayment status.",
         "operationId" : "getStudentPayments",
         "parameters" : [ {
           "in" : "path",
@@ -4476,6 +4905,221 @@
         "tags" : [ "Payments" ]
       }
     },
+    "/api/v1/students/{id}/reactivate" : {
+      "post" : {
+        "description" : "There is no debt check: the student keeps what they owe, and the debt of their closed spans blocks the fixed slot and drop-in bookings until paid. A MONTHLY student starts today and has no fixed slot.",
+        "operationId" : "reactivateStudent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EnrollmentTypeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudentProfileResponse"
+                }
+              }
+            },
+            "description" : "The student, active again"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the student is already active"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Reactivate an inactive student as MONTHLY or DROP_IN (CU-02 M3, RF-46, DI-68, DI-110)",
+        "tags" : [ "Students" ]
+      }
+    },
+    "/api/v1/students/{id}/withdraw" : {
+      "post" : {
+        "description" : "The student becomes inactive and loses the fixed slot; future bookings are cancelled with the entitlement returned. A pending request of the student is applied too.",
+        "operationId" : "withdrawStudent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WithdrawalReasonRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WithdrawalResultResponse"
+                }
+              }
+            },
+            "description" : "The student and what was cancelled"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: the reason has more than 500 characters"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the student is already inactive"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Withdraw a student without a request (CU-11 variant b, RF-21, RN-09)",
+        "tags" : [ "Withdrawals" ]
+      }
+    },
+    "/api/v1/students/{id}/withdrawal-impact" : {
+      "get" : {
+        "description" : "Future bookings by type, the open make-up request, the unfinished pieces, the owed months and whether the current month is paid.",
+        "operationId" : "getWithdrawalImpact",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WithdrawalImpactResponse"
+                }
+              }
+            },
+            "description" : "The impact"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the student is already inactive"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "What withdrawing the student would do (CU-11 steps 2a to 2c)",
+        "tags" : [ "Withdrawals" ]
+      }
+    },
     "/api/v1/today" : {
       "get" : {
         "description" : "Every active slot of today's weekday with its bookings by student name, the attendance marks each one still allows and the students' active pieces. With no lesson today, nextLesson is the next one. Both teachers get the students' phone (D-29). Only the lead teacher gets paymentStanding, and only for monthly students (D-29, DI-93).",
@@ -4518,10 +5162,163 @@
         "summary" : "Today's lessons with their bookings and pieces (CU-05, RF-41, RF-42, RF-43)",
         "tags" : [ "Bookings" ]
       }
+    },
+    "/api/v1/withdrawal-requests/{id}" : {
+      "get" : {
+        "operationId" : "getWithdrawalRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WithdrawalRequestDetailResponse"
+                }
+              }
+            },
+            "description" : "The request"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "A withdrawal request with its student; the impact comes only while it is pending (CU-11 variant a)",
+        "tags" : [ "Withdrawals" ]
+      }
+    },
+    "/api/v1/withdrawal-requests/{id}/apply" : {
+      "post" : {
+        "operationId" : "applyWithdrawalRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AppliedWithdrawalResponse"
+                }
+              }
+            },
+            "description" : "The applied request and what was cancelled"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the request is not pending any more"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Apply a pending withdrawal request (CU-11 variant a, RF-21)",
+        "tags" : [ "Withdrawals" ]
+      }
     }
   },
   "components" : {
     "schemas" : {
+      "AffectedLessonResponse" : {
+        "type" : "object",
+        "properties" : {
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "student" : {
+            "$ref" : "#/components/schemas/AffectedStudentResponse"
+          }
+        },
+        "required" : [ "lessonDate", "student" ]
+      },
+      "AffectedStudentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name", "phone" ]
+      },
+      "AppliedWithdrawalResponse" : {
+        "type" : "object",
+        "properties" : {
+          "cancelled" : {
+            "$ref" : "#/components/schemas/CancelledResponse"
+          },
+          "request" : {
+            "$ref" : "#/components/schemas/WithdrawalRequestResponse"
+          }
+        },
+        "required" : [ "cancelled", "request" ]
+      },
       "AssignFixedSlotRequest" : {
         "type" : "object",
         "properties" : {
@@ -4791,6 +5588,28 @@
         },
         "required" : [ "booking", "entitlementRestored" ]
       },
+      "CancelledResponse" : {
+        "type" : "object",
+        "properties" : {
+          "dropInBookings" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "fixedBookings" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "makeupBookings" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "makeupRequests" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "dropInBookings", "fixedBookings", "makeupBookings", "makeupRequests" ]
+      },
       "ChangePieceStatusRequest" : {
         "type" : "object",
         "properties" : {
@@ -4943,6 +5762,18 @@
         },
         "required" : [ "email", "enrollmentType", "name", "phone" ]
       },
+      "DropInBookingImpactResponse" : {
+        "type" : "object",
+        "properties" : {
+          "lesson" : {
+            "$ref" : "#/components/schemas/UpcomingLessonResponse"
+          },
+          "prepaid" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "lesson", "prepaid" ]
+      },
       "DropInBookingPaymentResponse" : {
         "type" : "object",
         "properties" : {
@@ -5015,6 +5846,103 @@
           }
         },
         "required" : [ "name" ]
+      },
+      "EmailAlreadyUsedDetails" : {
+        "properties" : {
+          "studentId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "studentName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "studentId", "studentName" ]
+      },
+      "EnrollmentChangeImpactResponse" : {
+        "type" : "object",
+        "properties" : {
+          "dropInBookings" : {
+            "type" : "array",
+            "description" : "Future drop-in bookings a change to MONTHLY cancels; the payment stays (DI-136)",
+            "items" : {
+              "$ref" : "#/components/schemas/DropInBookingImpactResponse"
+            }
+          },
+          "fixedBookings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UpcomingLessonResponse"
+            }
+          },
+          "fixedSlot" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/FixedSlotResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "from" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY", "DROP_IN" ]
+          },
+          "makeupBookings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UpcomingLessonResponse"
+            }
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "openMakeupRequest" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/OpenMakeupRequestResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "pendingWithdrawalRequest" : {
+            "type" : "boolean",
+            "description" : "True when a change to DROP_IN would close the student's pending withdrawal request (DI-190)"
+          },
+          "studentId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "to" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY", "DROP_IN" ]
+          }
+        },
+        "required" : [ "dropInBookings", "fixedBookings", "from", "makeupBookings", "name", "pendingWithdrawalRequest", "studentId", "to" ]
+      },
+      "EnrollmentChangeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "cancelled" : {
+            "$ref" : "#/components/schemas/CancelledResponse"
+          },
+          "closedWithdrawalRequests" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "1 when the student's pending withdrawal request was closed (DI-190), 0 otherwise"
+          },
+          "student" : {
+            "$ref" : "#/components/schemas/StudentProfileResponse"
+          }
+        },
+        "required" : [ "cancelled", "closedWithdrawalRequests", "student" ]
+      },
+      "EnrollmentTypeRequest" : {
+        "type" : "object",
+        "properties" : {
+          "enrollmentType" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY", "DROP_IN" ]
+          }
+        },
+        "required" : [ "enrollmentType" ]
       },
       "ErrorBody" : {
         "properties" : {
@@ -5556,6 +6484,22 @@
         },
         "required" : [ "items" ]
       },
+      "MyWithdrawalRequestsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "canRequest" : {
+            "type" : "boolean",
+            "description" : "True when the student is active, monthly and has a fixed slot"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WithdrawalRequestResponse"
+            }
+          }
+        },
+        "required" : [ "canRequest", "items" ]
+      },
       "NextLessonResponse" : {
         "type" : "object",
         "properties" : {
@@ -5580,6 +6524,24 @@
           }
         },
         "required" : [ "endTime", "lessonDate", "slotId", "startTime" ]
+      },
+      "OpenMakeupRequestResponse" : {
+        "type" : "object",
+        "properties" : {
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "requestId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "slotId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "lessonDate", "requestId", "slotId" ]
       },
       "OriginalLessonResponse" : {
         "type" : "object",
@@ -5939,9 +6901,13 @@
           },
           "unrecordedBookings" : {
             "$ref" : "#/components/schemas/UnrecordedBookingsGroup"
+          },
+          "withdrawalRequests" : {
+            "$ref" : "#/components/schemas/WithdrawalRequestsGroup",
+            "description" : "Withdrawal requests waiting for the lead teacher, oldest first; always empty for the assistant teacher (DI-96)"
           }
         },
-        "required" : [ "makeupRequests", "total", "unrecordedBookings" ]
+        "required" : [ "makeupRequests", "total", "unrecordedBookings", "withdrawalRequests" ]
       },
       "PendingMakeupRequestItem" : {
         "type" : "object",
@@ -6021,6 +6987,35 @@
           }
         },
         "required" : [ "endTime", "lessonDate", "slotId", "startTime" ]
+      },
+      "PendingWithdrawalRequestItem" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "paymentStanding" : {
+            "type" : [ "string", "null" ],
+            "description" : "Information only; null when the student has no monthly fee",
+            "enum" : [ "UP_TO_DATE", "IN_ARREARS" ]
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "studentId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "studentName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "id", "studentId", "studentName" ]
       },
       "PieceConflictDetails" : {
         "properties" : {
@@ -6267,7 +7262,7 @@
           },
           "paymentStanding" : {
             "type" : [ "string", "null" ],
-            "description" : "After this payment. Null for a drop-in or an inactive student (DI-121, DI-122)",
+            "description" : "After this payment. Null only when the student has no monthly span at all, current or closed (DI-111, DI-174)",
             "enum" : [ "UP_TO_DATE", "IN_ARREARS" ]
           },
           "prepaymentStatus" : {
@@ -6397,6 +7392,86 @@
           }
         },
         "required" : [ "newPassword", "token" ]
+      },
+      "SlotDeactivationImpactResponse" : {
+        "type" : "object",
+        "properties" : {
+          "dropInBookings" : {
+            "type" : "array",
+            "description" : "Drop-in bookings are cancelled too; the payment is untouched (DI-180)",
+            "items" : {
+              "$ref" : "#/components/schemas/AffectedLessonResponse"
+            }
+          },
+          "fixedBookings" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Scheduled fixed bookings of lessons that have not started"
+          },
+          "fixedStudents" : {
+            "type" : "array",
+            "description" : "Students whose fixed slot is this one: they stay monthly without a fixed slot",
+            "items" : {
+              "$ref" : "#/components/schemas/AffectedStudentResponse"
+            }
+          },
+          "makeupBookings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AffectedLessonResponse"
+            }
+          },
+          "openRequests" : {
+            "type" : "array",
+            "description" : "Open make-up requests whose lesson would be in this slot",
+            "items" : {
+              "$ref" : "#/components/schemas/AffectedLessonResponse"
+            }
+          },
+          "slot" : {
+            "$ref" : "#/components/schemas/SlotResponse"
+          },
+          "withdrawalRequests" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Pending withdrawal requests of the fixed students: they are closed, the students no longer have a slot (DI-190)"
+          }
+        },
+        "required" : [ "dropInBookings", "fixedBookings", "fixedStudents", "makeupBookings", "openRequests", "slot", "withdrawalRequests" ]
+      },
+      "SlotDeactivationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "closedWithdrawalRequests" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Pending withdrawal requests of the released students that were closed (DI-190)"
+          },
+          "dropInBookings" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "fixedBookings" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "makeupBookings" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "makeupRequests" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "releasedStudents" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "slot" : {
+            "$ref" : "#/components/schemas/SlotResponse"
+          }
+        },
+        "required" : [ "closedWithdrawalRequests", "dropInBookings", "fixedBookings", "makeupBookings", "makeupRequests", "releasedStudents", "slot" ]
       },
       "SlotItemResponse" : {
         "type" : "object",
@@ -6639,7 +7714,7 @@
           },
           "paymentStanding" : {
             "type" : [ "string", "null" ],
-            "description" : "Al día or Adeuda (RN-12). Null for a drop-in or an inactive student (DI-121, DI-122)",
+            "description" : "Al día or Adeuda (RN-12). Null only when the student has no monthly span at all, current or closed (DI-111, DI-174)",
             "enum" : [ "UP_TO_DATE", "IN_ARREARS" ]
           },
           "phone" : {
@@ -6824,6 +7899,22 @@
         },
         "required" : [ "accessToken", "expiresAt" ]
       },
+      "UnfinishedPieceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name", "status" ]
+      },
       "UnrecordedBookingItem" : {
         "type" : "object",
         "properties" : {
@@ -6953,6 +8044,195 @@
           }
         },
         "required" : [ "reason" ]
+      },
+      "WithdrawalImpactResponse" : {
+        "type" : "object",
+        "properties" : {
+          "currentMonthPaid" : {
+            "type" : "boolean",
+            "description" : "Whether the current month's fee is already paid (CU-11 2c)"
+          },
+          "dropInBookings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UpcomingLessonResponse"
+            }
+          },
+          "fixedBookings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UpcomingLessonResponse"
+            }
+          },
+          "fixedSlot" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/FixedSlotResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "makeupBookings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UpcomingLessonResponse"
+            }
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "openMakeupRequest" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/OpenMakeupRequestResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "owedMonths" : {
+            "type" : "array",
+            "description" : "Months owed, oldest first",
+            "items" : {
+              "type" : "string",
+              "example" : "2026-10",
+              "pattern" : "^\\d{4}-\\d{2}$"
+            }
+          },
+          "pendingWithdrawalRequestId" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64",
+            "description" : "The pending withdrawal request of the student, when there is one"
+          },
+          "studentId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "unfinishedPieces" : {
+            "type" : "array",
+            "description" : "Pieces that are not Finished and not voided: they stay in the workshop (RN-09)",
+            "items" : {
+              "$ref" : "#/components/schemas/UnfinishedPieceResponse"
+            }
+          }
+        },
+        "required" : [ "currentMonthPaid", "dropInBookings", "fixedBookings", "makeupBookings", "name", "owedMonths", "studentId", "unfinishedPieces" ]
+      },
+      "WithdrawalReasonRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : [ "string", "null" ],
+            "description" : "Optional; blank counts as none",
+            "maxLength" : 500
+          }
+        }
+      },
+      "WithdrawalRequestDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "impact" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/WithdrawalImpactResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "resolvedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "APPLIED", "CANCELLED" ]
+          },
+          "student" : {
+            "$ref" : "#/components/schemas/WithdrawalStudentResponse"
+          }
+        },
+        "required" : [ "createdAt", "id", "status", "student" ]
+      },
+      "WithdrawalRequestResponse" : {
+        "type" : "object",
+        "properties" : {
+          "closeReason" : {
+            "type" : [ "string", "null" ],
+            "description" : "CANCELLATION when the student took it back; ENROLLMENT_CHANGE or SLOT_DEACTIVATED when the workshop closed it (DI-190); null otherwise",
+            "enum" : [ "CANCELLATION", "ENROLLMENT_CHANGE", "SLOT_DEACTIVATED" ]
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "resolvedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "APPLIED", "CANCELLED" ]
+          }
+        },
+        "required" : [ "createdAt", "id", "status" ]
+      },
+      "WithdrawalRequestsGroup" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PendingWithdrawalRequestItem"
+            }
+          }
+        },
+        "required" : [ "count", "items" ]
+      },
+      "WithdrawalResultResponse" : {
+        "type" : "object",
+        "properties" : {
+          "cancelled" : {
+            "$ref" : "#/components/schemas/CancelledResponse"
+          },
+          "student" : {
+            "$ref" : "#/components/schemas/StudentProfileResponse"
+          }
+        },
+        "required" : [ "cancelled", "student" ]
+      },
+      "WithdrawalStudentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name", "phone" ]
       }
     },
     "securitySchemes" : {

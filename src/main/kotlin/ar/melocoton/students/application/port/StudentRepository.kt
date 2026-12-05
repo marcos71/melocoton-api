@@ -14,6 +14,9 @@ interface StudentRepository {
     /** True when the id is a student's, in any state; false when it does not exist or is another role's. */
     fun exists(id: Long): Boolean
 
+    /** Same as [lockById] without the lock, for plain reads. */
+    fun findById(id: Long): Student?
+
     /**
      * The student part of an account, with the account state, locked for update. It is the first lock of
      * every booking use case, taken before any slot (lock order: student, then slots by ascending id).
@@ -23,6 +26,16 @@ interface StudentRepository {
 
     /** Writes the fixed slot of a student already locked in this transaction. */
     fun saveFixedSlot(student: Student)
+
+    /**
+     * Writes the whole state of a student already locked in this transaction: the enrollment type, the fixed slot
+     * and the monthly start date of `student`, and the account state of `app_user`, which is the only
+     * source of whether the student is active.
+     */
+    fun save(student: Student)
+
+    /** Ids of the students whose fixed slot is [slotId], active or not, ascending. Plain read: lock each student before acting on it. */
+    fun findIdsByFixedSlot(slotId: Long): List<Long>
 
     /**
      * Active students whose fixed slot is [slotId], not counting [excluding] (DI-66). Read it holding the

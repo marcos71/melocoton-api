@@ -12,6 +12,12 @@ interface PaymentQueries {
      */
     fun findMonthlyPayers(studentIds: Collection<Long>?): List<Payer>
 
+    /**
+     * The active students of any enrollment type as payers, ordered by lower(name), id; with [studentIds], only those
+     * of them (DI-174). Reads the paid months and the closed spans in one query each.
+     */
+    fun findActivePayers(studentIds: Collection<Long>?): List<Payer>
+
     /** Every drop-in booking of the student, cancelled ones included, by lesson date ascending. */
     fun findDropInBookings(studentId: Long): List<DropInBookingPayment>
 

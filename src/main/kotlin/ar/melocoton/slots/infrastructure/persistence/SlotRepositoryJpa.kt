@@ -40,6 +40,13 @@ class SlotRepositoryJpa(
 
     override fun findActive(): List<Slot> = jpa.findActive().map { it.toDomain() }
 
+    override fun saveActive(slot: Slot) {
+        val entity = checkNotNull(jpa.findByIdOrNull(slot.id)) { "Slot ${slot.id} disappeared" }
+        entity.active = slot.active
+        // Written right away: the plain SQL reads that follow (leftovers, bookings) must see it.
+        jpa.flush()
+    }
+
     override fun save(slot: Slot) {
         // The row is already loaded in the use case transaction; the change is written at commit.
         val entity = checkNotNull(jpa.findByIdOrNull(slot.id)) { "Slot ${slot.id} disappeared" }

@@ -92,6 +92,19 @@ class SchemaFixtures(private val jdbc: JdbcTemplate) {
         makeupBookingId, proposedSlotId, proposedDate, expiresAt,
     )
 
+    /**
+     * An audit row that closes a monthly span (DI-111): a withdrawal, or a change to drop-in when [enrollmentChange] is true.
+     * Insert-only, so a test that needs it runs in a transaction that is rolled back.
+     */
+    fun closedSpan(studentId: Long, start: LocalDate, end: LocalDate, enrollmentChange: Boolean = false) {
+        jdbc.update(
+            """INSERT INTO student_audit (student_id, event, occurred_at, user_id, enrollment_type, closed_span_start, closed_span_end)
+               VALUES (?, ?, now(), ?, ?, ?, ?)""",
+            studentId, if (enrollmentChange) "ENROLLMENT_CHANGE" else "WITHDRAWAL", user("LEAD_TEACHER"),
+            if (enrollmentChange) "DROP_IN" else null, start, end,
+        )
+    }
+
     /** The default name is unique, so tests do not hit the repeated-name rule (DI-26). */
     fun piece(
         studentId: Long,

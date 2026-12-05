@@ -242,4 +242,37 @@ class PaymentReadEndpointTest(
         api.get(assistant, "/students/$student/payable-items").isError(403, "role_not_allowed")
         api.get(assistant, "/payments").isError(403, "role_not_allowed")
     }
+
+    @Test
+    fun `DI174_dropInWithDebtFromAPastSpanIsListed`() {
+        val dropIn = api.dropInStudent()
+        api.fixtures.closedSpan(dropIn, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 9, 30), enrollmentChange = true)
+
+        val listed = api.jsonOf(api.get(lead, "/payment-standings?studentId=$dropIn").andExpect { status { isOk() } })
+
+        assertThat(listed.size()).isEqualTo(1)
+        assertThat(listed[0]["standing"].asString()).isEqualTo("IN_ARREARS")
+        assertThat(listed[0]["owedMonths"].values().map { it.asString() }).containsExactly("2026-08", "2026-09")
+    }
+
+    @Test
+    fun `DI174_dropInWithoutSpansIsNotListed`() {
+        val dropIn = api.dropInStudent()
+
+        assertThat(api.jsonOf(api.get(lead, "/payment-standings?studentId=$dropIn")).size()).isZero()
+        assertThat(api.jsonOf(api.get(lead, "/payment-standings")).values().map { it["student"]["id"].asLong() }).doesNotContain(dropIn)
+    }
+
+    @Test
+    fun `DI122_aWithdrawnStudentShowsItsStandingFromItsClosedSpansButIsNotListed`() {
+        val student = api.monthlyStudent(start = LocalDate.of(2026, 9, 1), active = false)
+        api.fixtures.closedSpan(student, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30))
+
+        api.get(lead, "/students/$student/payments").andExpect {
+            status { isOk() }
+            jsonPath("$.paymentStanding") { value("IN_ARREARS") }
+            jsonPath("$.owedMonths[0]") { value("2026-09") }
+        }
+        assertThat(api.jsonOf(api.get(lead, "/payment-standings?studentId=$student")).size()).isZero()
+    }
 }

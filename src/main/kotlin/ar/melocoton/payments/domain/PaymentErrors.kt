@@ -2,7 +2,10 @@ package ar.melocoton.payments.domain
 
 import ar.melocoton.shared.domain.BusinessErrorKind
 import ar.melocoton.shared.domain.BusinessRuleViolation
+import ar.melocoton.shared.domain.InArrearsDetails
+import ar.melocoton.shared.domain.inSpanish
 import java.time.LocalDate
+import java.time.YearMonth
 
 /** The payment data is not valid: a missing or wrong field, or a date in the future (CU-16 3b, DI-117). */
 class InvalidPayment(message: String) : BusinessRuleViolation(
@@ -37,6 +40,19 @@ class InactivePayer : BusinessRuleViolation(
     code = "student_inactive",
     message = "El alumno está inactivo: no se le pueden registrar pagos.",
     kind = BusinessErrorKind.CONFLICT,
+)
+
+/**
+ * The student owes months from a closed monthly span, a withdrawal or a change to drop-in (DI-110, DI-175):
+ * until those payments are registered, no fixed slot is assigned and no drop-in class is booked.
+ * Same code as the make-up block, with the same details (DI-23).
+ */
+class DebtFromClosedSpans(owedMonths: List<YearMonth>) : BusinessRuleViolation(
+    code = "in_arrears",
+    message = "El alumno adeuda ${owedMonths.joinToString(", ") { it.inSpanish() }} de cuando era mensual: " +
+        "hasta registrar esos pagos no se le asigna turno fijo ni reserva clases sueltas.",
+    kind = BusinessErrorKind.CONFLICT,
+    details = InArrearsDetails(owedMonths),
 )
 
 /** There is already a payment for the same month or class; it needs confirmation (CU-16 3a). */

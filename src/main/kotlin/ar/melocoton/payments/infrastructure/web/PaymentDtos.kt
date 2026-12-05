@@ -144,7 +144,7 @@ data class PaymentResponse(
 /** The payment and what it changed: the standing of a monthly student or the status of a drop-in class. */
 data class RecordedPaymentResponse(
     val payment: PaymentResponse,
-    @field:Schema(description = "After this payment. Null for a drop-in or an inactive student (DI-121, DI-122)")
+    @field:Schema(description = "After this payment. Null only when the student has no monthly span at all, current or closed (DI-111, DI-174)")
     val paymentStanding: PaymentStanding?,
     @field:ArraySchema(schema = Schema(type = "string", pattern = "^\\d{4}-\\d{2}$", example = "2026-10"))
     val owedMonths: List<YearMonth>,

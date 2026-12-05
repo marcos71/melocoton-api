@@ -67,6 +67,7 @@ class StudentUseCasesTest {
         every { accounts.create(capture(createdAccount)) } answers { account() }
         every { students.create(any()) } just runs
         every { events.publish(any()) } just runs
+        every { queries.findOwnerByEmail(any()) } returns null
         every { queries.findProfile(9) } returns profile()
         every { queries.findUpcomingLessons(9, today) } returns emptyList()
     }
@@ -123,6 +124,7 @@ class StudentUseCasesTest {
 
     @Test
     fun `RF04_aDuplicateEmailSavesAndPublishesNothing`() {
+        every { queries.findOwnerByEmail(any()) } returns null
         every { accounts.create(any()) } throws EmailAlreadyUsed()
 
         assertThatThrownBy {

@@ -11,8 +11,8 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
 /**
- * CU-02, DI-46: a student's profile with the payment standing of a monthly student (RN-12). A drop-in or an
- * inactive student has no standing (DI-121, DI-122).
+ * CU-02, DI-46: a student's profile with the payment standing (RN-12). A drop-in who was never monthly has none
+ * (DI-121); an inactive student has the one of its closed spans (DI-122).
  */
 @Service
 class GetStudent(
@@ -26,7 +26,6 @@ class GetStudent(
     fun get(id: Long): StudentProfile {
         val now = WorkshopTime.now(clock)
         val profile = students.findProfileWithLessons(id, now) ?: throw StudentNotFound()
-        val standing = payments.findPayer(id)?.standing(settings.get().paymentDueDay, now.toLocalDate())
-        return profile.copy(monthlyStanding = standing)
+        return profile.withStandingFrom(payments, settings.get().paymentDueDay, now.toLocalDate())
     }
 }

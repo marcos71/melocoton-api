@@ -207,4 +207,45 @@ class PaymentPersistenceTest(
         assertThat(dropIns.single().lessonDate).isEqualTo(LocalDate.of(2026, 12, 1))
         assertThat(dropIns.single().studentName).isEqualTo("Test")
     }
+
+    @Test
+    fun `DI111_payerSpansComeFromTheAudit`() {
+        val student = fixtures.monthlyStudent(startDate = LocalDate.of(2026, 11, 1))
+        fixtures.closedSpan(student, LocalDate.of(2026, 3, 1), LocalDate.of(2026, 5, 31))
+        fixtures.closedSpan(student, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 8, 15))
+
+        val payer = queries.findPayer(student)!!
+
+        assertThat(payer.account.spans).containsExactly(
+            MonthlySpan(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 5, 31)),
+            MonthlySpan(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 8, 15)),
+            MonthlySpan(LocalDate.of(2026, 11, 1), null),
+        )
+    }
+
+    @Test
+    fun `DI122_aWithdrawnStudentHasOnlyItsClosedSpans`() {
+        val student = fixtures.monthlyStudent(startDate = LocalDate.of(2026, 3, 1))
+        fixtures.closedSpan(student, LocalDate.of(2026, 3, 1), LocalDate.of(2026, 5, 31))
+        jdbc.update("UPDATE app_user SET active = false WHERE id = ?", student)
+
+        assertThat(queries.findPayer(student)!!.account.spans).containsExactly(MonthlySpan(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 5, 31)))
+    }
+
+    @Test
+    fun `DI174_activePayersIncludeDropInStudentsWithTheirClosedSpansAndLeaveOutInactiveOnes`() {
+        val monthly = fixtures.monthlyStudent()
+        val dropInWithPast = fixtures.dropInStudent()
+        fixtures.closedSpan(dropInWithPast, LocalDate.of(2026, 3, 1), LocalDate.of(2026, 5, 31), enrollmentChange = true)
+        val inactive = fixtures.monthlyStudent()
+        jdbc.update("UPDATE app_user SET active = false WHERE id = ?", inactive)
+
+        val all = queries.findActivePayers(null).associateBy { it.studentId }
+        val byId = queries.findActivePayers(listOf(dropInWithPast, inactive))
+
+        assertThat(all).containsKeys(monthly, dropInWithPast).doesNotContainKey(inactive)
+        assertThat(all.getValue(dropInWithPast).account.spans).hasSize(1)
+        assertThat(byId.map { it.studentId }).containsExactly(dropInWithPast)
+        assertThat(queries.findActivePayers(emptyList())).isEmpty()
+    }
 }

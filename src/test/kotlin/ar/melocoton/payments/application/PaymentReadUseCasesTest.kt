@@ -7,6 +7,7 @@ import ar.melocoton.payments.application.port.PaymentQueries
 import ar.melocoton.payments.domain.MonthlyFeeAccount
 import ar.melocoton.payments.domain.MonthlySpan
 import ar.melocoton.payments.domain.PaymentStanding
+import ar.melocoton.payments.domain.monthlySpansOf
 import ar.melocoton.settings.application.port.SettingsRepository
 import ar.melocoton.settings.domain.Settings
 import ar.melocoton.students.domain.EnrollmentType
@@ -31,16 +32,27 @@ class PaymentReadUseCasesTest {
     private val queries = mockk<PaymentQueries>()
     private val settings = mockk<SettingsRepository> { every { get() } returns Settings(makeupHorizonDays = 60, paymentDueDay = 10, absenceMaxAgeMonths = 3, counterProposalTtlHours = 24) }
 
-    private fun monthly(id: Long, name: String, start: String, active: Boolean = true, paid: Set<String> = emptySet()) = Payer(
+    /** An inactive payer has no open span: only the closed ones it was given (DI-111). */
+    private fun monthly(
+        id: Long,
+        name: String,
+        start: String,
+        active: Boolean = true,
+        paid: Set<String> = emptySet(),
+        closed: List<MonthlySpan> = emptyList(),
+    ) = Payer(
         id, name, active, EnrollmentType.MONTHLY,
-        MonthlyFeeAccount(listOf(MonthlySpan(LocalDate.parse(start), null)), paid.map { YearMonth.parse(it) }.toSet()),
+        MonthlyFeeAccount(
+            monthlySpansOf(closed, active, monthly = true, monthlyStartDate = LocalDate.parse(start)),
+            paid.map { YearMonth.parse(it) }.toSet(),
+        ),
     )
 
     private val dropIn = Payer(9, "Drop", true, EnrollmentType.DROP_IN, MonthlyFeeAccount(emptyList(), emptySet()))
 
     @Test
     fun `CU17_standingsKeepTheOrderOfTheQueryAndSkipPayersWithoutStanding`() {
-        every { queries.findMonthlyPayers(null) } returns listOf(
+        every { queries.findActivePayers(null) } returns listOf(
             monthly(1, "Ana", "2026-10-01", paid = setOf("2026-10", "2026-11")),
             monthly(2, "Beto", "2026-10-01", paid = setOf("2026-10")),
             monthly(3, "Carla", "2026-10-01", active = false),
@@ -58,13 +70,13 @@ class PaymentReadUseCasesTest {
 
     @Test
     fun `CU17_standingsOfOneStudentAskForThatStudentOnly`() {
-        every { queries.findMonthlyPayers(listOf(2L)) } returns listOf(monthly(2, "Beto", "2026-10-01"))
+        every { queries.findActivePayers(listOf(2L)) } returns listOf(monthly(2, "Beto", "2026-10-01"))
 
         assertThat(ListPaymentStandings(queries, settings, clock).list(null, 2).map { it.studentId }).containsExactly(2L)
     }
 
     @Test
-    fun `DI122_anInactiveStudentsPaymentsComeWithoutStanding`() {
+    fun `DI122_anInactiveStudentWithoutClosedSpansHasNoStanding`() {
         every { queries.findPayer(3) } returns monthly(3, "Carla", "2026-09-01", active = false)
         every { queries.findByStudent(3) } returns emptyList()
         every { queries.findDropInBookings(3) } returns listOf(scheduledBooking())
@@ -73,6 +85,38 @@ class PaymentReadUseCasesTest {
 
         assertThat(result.monthlyStanding).isNull()
         assertThat(result.dropInBookings).isEmpty()
+    }
+
+    @Test
+    fun `DI122_anInactiveStudentWithAClosedSpanShowsItsStandingButIsOfferedNothing`() {
+        val closed = listOf(MonthlySpan(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30)))
+        every { queries.findPayer(3) } returns monthly(3, "Carla", "2026-09-01", active = false, closed = closed)
+        every { queries.findByStudent(3) } returns emptyList()
+        every { queries.findDropInBookings(3) } returns emptyList()
+
+        assertThat(GetStudentPayments(queries, settings, clock).get(3).monthlyStanding?.owedMonths).containsExactly(YearMonth.of(2026, 9))
+        assertThat(GetPayableItems(queries, settings, clock).get(3).periods).isEmpty()
+    }
+
+    @Test
+    fun `DI174_aDropInStudentIsListedOnlyWhileItOwesAPastSpan`() {
+        val withDebt = Payer(
+            8, "Eva", true, EnrollmentType.DROP_IN,
+            MonthlyFeeAccount(listOf(MonthlySpan(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 9, 30))), emptySet()),
+        )
+        val paidUp = Payer(
+            7, "Dana", true, EnrollmentType.DROP_IN,
+            MonthlyFeeAccount(
+                listOf(MonthlySpan(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 9, 30))),
+                setOf(YearMonth.of(2026, 8), YearMonth.of(2026, 9)),
+            ),
+        )
+        every { queries.findActivePayers(null) } returns listOf(paidUp, withDebt, dropIn)
+
+        val listed = ListPaymentStandings(queries, settings, clock).list(null, null)
+
+        assertThat(listed.map { it.name }).containsExactly("Eva")
+        assertThat(listed.single().standing.owedMonths).containsExactly(YearMonth.of(2026, 8), YearMonth.of(2026, 9))
     }
 
     @Test

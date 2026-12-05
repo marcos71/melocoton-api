@@ -213,4 +213,47 @@ class MakeupRequestTest {
         assertThat(proposed.lessonToBook)
             .isEqualTo(LessonToBook(8, LocalDate.of(2026, 11, 11), LocalDateTime.of(2026, 11, 11, 18, 0)))
     }
+
+    // ---- the workshop closes an open request (iteration 7a) ----
+
+    @Test
+    fun `RF22_closeForClosesAnOpenRequestAsCancelledWithTheReason`() {
+        val request = request()
+
+        val closed = request.closeFor(RequestCloseReason.WITHDRAWAL, at, issuedAt)
+
+        assertThat(closed).isEqualTo(RequestCloseOutcome.CLOSED)
+        assertThat(request.status).isEqualTo(MakeupRequestStatus.CANCELLED)
+        assertThat(request.closeReason).isEqualTo(RequestCloseReason.WITHDRAWAL)
+        assertThat(request.resolvedBy).isNull()
+    }
+
+    @Test
+    fun `RF22_closeForPersistsExpiryWhenDue`() {
+        val request = request()
+
+        val closed = request.closeFor(RequestCloseReason.WITHDRAWAL, at, targetStart.plusMinutes(1))
+
+        assertThat(closed).isEqualTo(RequestCloseOutcome.EXPIRED)
+        assertThat(request.closeReason).isEqualTo(RequestCloseReason.EXPIRED)
+    }
+
+    @Test
+    fun `RF22_closeForLeavesAClosedRequestAlone`() {
+        val request = request(status = MakeupRequestStatus.APPROVED)
+
+        assertThat(request.closeFor(RequestCloseReason.WITHDRAWAL, at, issuedAt)).isEqualTo(RequestCloseOutcome.NOT_OPEN)
+        assertThat(request.status).isEqualTo(MakeupRequestStatus.APPROVED)
+    }
+
+    @Test
+    fun `RF06_counterProposalTargetsTheProposedSlot`() {
+        val pending = request()
+        val proposed = counterProposed()
+
+        assertThat(pending.targets(7)).isTrue()
+        assertThat(pending.targets(8)).isFalse()
+        assertThat(proposed.targets(8)).isTrue()
+        assertThat(proposed.targets(7)).isFalse()
+    }
 }

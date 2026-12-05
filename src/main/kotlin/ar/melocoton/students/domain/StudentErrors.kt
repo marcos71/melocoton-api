@@ -33,6 +33,62 @@ class StudentInactive : BusinessRuleViolation(
     kind = BusinessErrorKind.CONFLICT,
 )
 
+/** The student is already inactive: it cannot be withdrawn again (RF-21). */
+class StudentAlreadyInactive : BusinessRuleViolation(
+    code = "status_conflict",
+    message = "El alumno ya está inactivo.",
+    kind = BusinessErrorKind.CONFLICT,
+)
+
+/** The student is already active: it cannot be reactivated (RF-46). */
+class StudentAlreadyActive : BusinessRuleViolation(
+    code = "status_conflict",
+    message = "El alumno ya está activo.",
+    kind = BusinessErrorKind.CONFLICT,
+)
+
+/** The requested enrollment type is the one the student already has (RF-05). */
+class EnrollmentTypeUnchanged : BusinessRuleViolation(
+    code = "status_conflict",
+    message = "El alumno ya tiene esa modalidad.",
+    kind = BusinessErrorKind.CONFLICT,
+)
+
+/** Only a monthly student with a fixed slot can ask for the withdrawal (RF-20). */
+class NotMonthlyWithFixedSlot : BusinessRuleViolation(
+    code = "not_monthly_with_fixed_slot",
+    message = "Solo un alumno mensual con turno fijo puede pedir la baja.",
+    kind = BusinessErrorKind.CONFLICT,
+)
+
+/** The student already has a pending withdrawal request (RN-07, RF-20). */
+class WithdrawalAlreadyRequested : BusinessRuleViolation(
+    code = "withdrawal_already_requested",
+    message = "Ya tenés una solicitud de baja pendiente.",
+    kind = BusinessErrorKind.CONFLICT,
+)
+
+/** The withdrawal request does not exist, or belongs to another student (so ids are not revealed). */
+class WithdrawalRequestNotFound : BusinessRuleViolation(
+    code = "not_found",
+    message = "No existe esa solicitud de baja.",
+    kind = BusinessErrorKind.NOT_FOUND,
+)
+
+/** The withdrawal request is not pending any more. */
+class WithdrawalRequestStatusConflict : BusinessRuleViolation(
+    code = "status_conflict",
+    message = "La solicitud de baja ya fue resuelta.",
+    kind = BusinessErrorKind.CONFLICT,
+)
+
+/** The withdrawal reason is longer than [MAX_WITHDRAWAL_REASON_LENGTH] (DI-177). */
+class InvalidWithdrawalReason : BusinessRuleViolation(
+    code = "validation_error",
+    message = "El motivo puede tener hasta $MAX_WITHDRAWAL_REASON_LENGTH caracteres.",
+    kind = BusinessErrorKind.INVALID,
+)
+
 /** The monthly start date is before the first day of the current month or more than one month ahead (DI-58). */
 class InvalidMonthlyStartDate(earliest: LocalDate, latest: LocalDate) : BusinessRuleViolation(
     code = "invalid_monthly_start_date",

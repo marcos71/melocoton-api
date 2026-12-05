@@ -26,13 +26,21 @@ data class StudentFilter(
  */
 class Student(
     val userId: Long,
-    val enrollmentType: EnrollmentType,
+    enrollmentType: EnrollmentType,
     fixedSlotId: Long?,
-    val monthlyStartDate: LocalDate?,
+    monthlyStartDate: LocalDate?,
     /** The account state (`app_user.active`); a new student is active. */
-    val active: Boolean = true,
+    active: Boolean = true,
 ) {
+    var enrollmentType: EnrollmentType = enrollmentType
+        private set
     var fixedSlotId: Long? = fixedSlotId
+        private set
+    var monthlyStartDate: LocalDate? = monthlyStartDate
+        private set
+
+    /** The account state (`app_user.active`). */
+    var active: Boolean = active
         private set
 
     init {
@@ -105,6 +113,104 @@ class Student(
         fixedSlotId = slotId
         return previous
     }
+
+    /**
+     * Withdraws the student (RN-09, DI-68): inactive and without a fixed slot; the type and the start date stay.
+     * Returns the monthly span this closes (DI-111), null when the student was not monthly or had not started yet.
+     *
+     * @throws StudentAlreadyInactive the student is already inactive
+     */
+    fun withdraw(today: LocalDate): ClosedMonthlySpan? {
+        requireNotWithdrawn(active)
+        val closedSpan = monthlySpanClosedOn(today)
+        active = false
+        fixedSlotId = null
+        return closedSpan
+    }
+
+    /**
+     * Reactivates the student as [to] (CU-02 M3, DI-68). No debt check: debts from closed spans block
+     * the assignment of slots and bookings later, not the reactivation (DI-110).
+     *
+     * @throws StudentAlreadyActive the student is already active
+     */
+    fun reactivate(to: EnrollmentType, today: LocalDate) {
+        if (active) throw StudentAlreadyActive()
+        active = true
+        enrollmentType = to
+        monthlyStartDate = startDateFor(to, today)
+        fixedSlotId = null
+    }
+
+    /**
+     * Changes the enrollment type (RF-05, D-26). Going to drop-in clears the fixed slot and closes the monthly span
+     * (DI-111); going to monthly starts a new span today (DI-178). Returns the closed span, null when there is none.
+     *
+     * @throws StudentInactive the student is inactive
+     * @throws EnrollmentTypeUnchanged [to] is the current type
+     */
+    fun changeEnrollmentType(to: EnrollmentType, today: LocalDate): ClosedMonthlySpan? {
+        requireCanChangeEnrollmentType(enrollmentType, active, to)
+        val closedSpan = monthlySpanClosedOn(today)
+        enrollmentType = to
+        monthlyStartDate = startDateFor(to, today)
+        fixedSlotId = null
+        return closedSpan
+    }
+
+    /** The fixed slot was deactivated (D-26): the student stays monthly without a fixed slot. */
+    fun releaseFixedSlot() {
+        fixedSlotId = null
+    }
+
+    /**
+     * Only an active monthly student with a fixed slot asks for the withdrawal (RF-20).
+     *
+     * @throws StudentInactive the student is inactive
+     * @throws NotMonthlyWithFixedSlot the student is drop-in or has no fixed slot
+     */
+    fun requireCanRequestWithdrawal() {
+        requireActive()
+        if (!isMonthlyWithFixedSlot()) throw NotMonthlyWithFixedSlot()
+    }
+
+    /** True when [requireCanRequestWithdrawal] would pass: the screen shows the button only then (RF-20). */
+    fun canRequestWithdrawal(): Boolean = active && isMonthlyWithFixedSlot()
+
+    private fun isMonthlyWithFixedSlot() = enrollmentType == EnrollmentType.MONTHLY && fixedSlotId != null
+
+    /** The span that ends the day before [today], or null when the student is not monthly or the span would be empty. */
+    private fun monthlySpanClosedOn(today: LocalDate): ClosedMonthlySpan? {
+        val start = monthlyStartDate ?: return null
+        val end = today.minusDays(1)
+        return if (end >= start) ClosedMonthlySpan(start, end) else null
+    }
+
+    private fun startDateFor(type: EnrollmentType, today: LocalDate): LocalDate? =
+        if (type == EnrollmentType.MONTHLY) today else null
+}
+
+/** A monthly span that has ended, both days included (DI-111). Students cannot use the payments domain, so it has its own type. */
+data class ClosedMonthlySpan(val start: LocalDate, val end: LocalDate)
+
+/**
+ * An active student can be withdrawn (RF-21). For callers that hold a read profile, not a [Student].
+ *
+ * @throws StudentAlreadyInactive the student is inactive
+ */
+fun requireNotWithdrawn(active: Boolean) {
+    if (!active) throw StudentAlreadyInactive()
+}
+
+/**
+ * An active student can change to another enrollment type (RF-05, D-26). For callers that hold a read profile.
+ *
+ * @throws StudentInactive the student is inactive
+ * @throws EnrollmentTypeUnchanged [to] is the current type
+ */
+fun requireCanChangeEnrollmentType(current: EnrollmentType, active: Boolean, to: EnrollmentType) {
+    if (!active) throw StudentInactive()
+    if (to == current) throw EnrollmentTypeUnchanged()
 }
 
 /** RN-03: only a monthly student has a make-up entitlement; a drop-in student has none. */

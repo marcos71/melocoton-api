@@ -30,6 +30,9 @@ interface SlotRepository {
     /** All active slots, ordered by id. Plain read: take [lockSchedule] first when the result guards a write. */
     fun findActive(): List<Slot>
 
+    /** Writes the active flag of a slot already locked in this transaction (RF-06). */
+    fun saveActive(slot: Slot)
+
     /** Writes the editable fields (day, time) of a slot already loaded in this transaction. */
     fun save(slot: Slot)
 }
