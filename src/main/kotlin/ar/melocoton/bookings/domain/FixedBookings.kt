@@ -19,11 +19,15 @@ object RollingWindow {
     }
 }
 
+/** Cancellations that leave their date free for a new fixed booking: the workshop took it away, not the student. */
+private val REGENERABLE_CANCELLATIONS = setOf(CancellationReason.ENROLLMENT_CHANGE, CancellationReason.WITHDRAWAL)
+
 /**
  * Dates on which a student with a fixed slot still needs a fixed booking (RF-08, RF-64, DI-42).
  * One per weekday of the slot from today to [windowEnd], on or after [monthlyStartDate], for lessons
  * that have not started. A date is skipped when the student already has a booking in it in any state,
- * except one cancelled by an enrollment change: coming back to a previous slot generates it again.
+ * except one cancelled by an enrollment change or a withdrawal: coming back to a previous slot, undoing a scheduled
+ * withdrawal (DI-187) or reactivating the student generates it again.
  *
  * @param now in the workshop's time zone
  * @param existing the student's bookings in this slot from today on
@@ -38,7 +42,7 @@ fun fixedBookingDates(
 ): List<LocalDate> {
     val from = maxOf(firstUnstartedLessonDate(slotStartTime, now), monthlyStartDate)
     val taken = existing
-        .filterNot { it.status == BookingStatus.CANCELLED && it.cancellationReason == CancellationReason.ENROLLMENT_CHANGE }
+        .filterNot { it.status == BookingStatus.CANCELLED && it.cancellationReason in REGENERABLE_CANCELLATIONS }
         .map { it.lessonDate }
         .toSet()
     return generateSequence(from.with(TemporalAdjusters.nextOrSame(slotDay))) { it.plusWeeks(1) }

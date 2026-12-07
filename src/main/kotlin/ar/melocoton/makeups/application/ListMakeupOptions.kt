@@ -16,8 +16,10 @@ import ar.melocoton.shared.domain.WorkshopTime
 import ar.melocoton.slots.application.port.SlotRepository
 import ar.melocoton.slots.domain.Slot
 import ar.melocoton.slots.domain.SlotStatusFilter
+import ar.melocoton.students.application.port.StudentProfile
 import ar.melocoton.students.application.port.StudentQueries
 import ar.melocoton.students.domain.StudentNotFound
+import ar.melocoton.students.domain.lastLessonDate
 import ar.melocoton.students.domain.requireCanRequestMakeup
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -98,24 +100,28 @@ class ListMakeupOptions(
     fun targets(studentId: Long, originalBookingId: Long): MakeupTargets {
         val now = WorkshopTime.now(clock)
         val today = now.toLocalDate()
-        requireCanRequest(studentId)
+        val lastLessonDate = lastLessonDateOf(requireCanRequest(studentId))
         val original = eligibility.ownedBooking(studentId, originalBookingId)
         eligibility.requireEligible(studentId, original, hasOpenRequest = requests.openRequestOriginalId(studentId, now) != null, now = now)
 
         val lastDay = horizonEnd(today, settings.get().makeupHorizonDays)
         val activeSlots = slots.findAll(SlotStatusFilter.ACTIVE)
-        val lessons = bookings.targetLessonsBetween(activeSlots, today, lastDay)
-        val busyDates = bookings.activeLessonDates(studentId, today, lastDay)
+        val listEnd = lastLessonDate?.let { minOf(it, lastDay) } ?: lastDay
+        val lessons = bookings.targetLessonsBetween(activeSlots, today, listEnd)
+        val busyDates = bookings.activeLessonDates(studentId, today, listEnd)
         return MakeupTargets(
             horizonEnd = lastDay,
-            lessons = validTargets(lessons, busyDates, lastDay, Slot.CAPACITY, now).map {
+            lessons = validTargets(lessons, busyDates, lastDay, lastLessonDate, Slot.CAPACITY, now).map {
                 MakeupTargetLesson(it.slotId, it.lessonDate, it.startTime, it.endTime, freeSpots(Slot.CAPACITY, it.occupancy))
             },
         )
     }
 
-    private fun requireCanRequest(studentId: Long) {
+    private fun requireCanRequest(studentId: Long): StudentProfile {
         val profile = students.findProfile(studentId) ?: throw StudentNotFound()
         requireCanRequestMakeup(profile.enrollmentType, profile.active)
+        return profile
     }
+
+    private fun lastLessonDateOf(profile: StudentProfile) = lastLessonDate(profile.withdrawalEffectiveDate)
 }

@@ -13,7 +13,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** What withdrawing a student would do (CU-11 2a to 2c). The bookings are the scheduled ones whose lesson has not started. */
+/**
+ * What withdrawing a student would do (CU-11 2a to 2c). The bookings are the scheduled ones whose lesson has not started.
+ * The bookings and the open request are what the withdrawal cancels; the ones the student keeps are in the kept fields (DI-187, DI-189).
+ */
 data class WithdrawalImpactResponse(
     val studentId: Long,
     val name: String,
@@ -30,6 +33,12 @@ data class WithdrawalImpactResponse(
     val currentMonthPaid: Boolean,
     @field:Schema(description = "The pending withdrawal request of the student, when there is one")
     val pendingWithdrawalRequestId: Long?,
+    @field:Schema(type = "string", format = "date", description = "Null: the withdrawal would be applied now. Otherwise it would be scheduled for this day and the student attends until the day before (DI-187)")
+    val effectiveDate: LocalDate?,
+    @field:Schema(description = "Scheduled lessons before the effective date: the student still attends them. Empty when the withdrawal would be immediate")
+    val keptBookings: List<UpcomingLessonResponse>,
+    @field:Schema(description = "The open make-up request for a lesson before the effective date, which stays open. Null when there is none")
+    val keptMakeupRequest: OpenMakeupRequestResponse?,
 )
 
 data class OpenMakeupRequestResponse(
@@ -50,10 +59,20 @@ data class CancelledResponse(
 )
 
 /** The student as it is after the withdrawal, and what it cancelled. */
-data class WithdrawalResultResponse(val student: StudentProfileResponse, val cancelled: CancelledResponse)
+data class WithdrawalResultResponse(
+    val student: StudentProfileResponse,
+    val cancelled: CancelledResponse,
+    @field:Schema(type = "string", format = "date", description = "Null: applied now; otherwise the student attends until the day before (DI-187)")
+    val effectiveDate: LocalDate?,
+)
 
 /** The request that was applied, and what it cancelled. */
-data class AppliedWithdrawalResponse(val request: WithdrawalRequestResponse, val cancelled: CancelledResponse)
+data class AppliedWithdrawalResponse(
+    val request: WithdrawalRequestResponse,
+    val cancelled: CancelledResponse,
+    @field:Schema(type = "string", format = "date", description = "Null: applied now; otherwise the student attends until the day before (DI-187)")
+    val effectiveDate: LocalDate?,
+)
 
 data class WithdrawalStudentResponse(val id: Long, val name: String, val phone: String)
 
@@ -72,11 +91,12 @@ fun CancelledBookings.toResponse(closedMakeupRequests: Int) = CancelledResponse(
     fixedBookings = fixed, dropInBookings = dropIn, makeupBookings = makeup, makeupRequests = closedMakeupRequests,
 )
 
-fun Withdrawal.toResponse() = WithdrawalResultResponse(student.toResponse(), cancelled.toResponse(closedMakeupRequests))
+fun Withdrawal.toResponse() = WithdrawalResultResponse(student.toResponse(), cancelled.toResponse(closedMakeupRequests), effectiveDate)
 
 fun Withdrawal.toAppliedResponse() = AppliedWithdrawalResponse(
     request = checkNotNull(request) { "An applied request always has a request" }.toResponse(),
     cancelled = cancelled.toResponse(closedMakeupRequests),
+    effectiveDate = effectiveDate,
 )
 
 fun OpenMakeupRequestSummary.toResponse() = OpenMakeupRequestResponse(requestId, slotId, lessonDate)
@@ -95,6 +115,9 @@ fun WithdrawalImpact.toResponse() = WithdrawalImpactResponse(
     owedMonths = owedMonths,
     currentMonthPaid = currentMonthPaid,
     pendingWithdrawalRequestId = pendingWithdrawalRequestId,
+    effectiveDate = effectiveDate,
+    keptBookings = keptBookings.map { it.toResponse() },
+    keptMakeupRequest = keptMakeupRequest?.toResponse(),
 )
 
 fun WithdrawalRequestView.toResponse() = WithdrawalRequestDetailResponse(

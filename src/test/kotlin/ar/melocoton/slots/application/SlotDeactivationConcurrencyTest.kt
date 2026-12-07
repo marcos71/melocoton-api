@@ -18,6 +18,7 @@ import ar.melocoton.shared.inOwnTransaction
 import ar.melocoton.shared.runConcurrently
 import ar.melocoton.slots.application.port.SlotDeactivationQueries
 import ar.melocoton.slots.application.port.SlotRepository
+import ar.melocoton.students.application.port.StudentAuditRepository
 import ar.melocoton.students.application.port.StudentRepository
 import ar.melocoton.students.application.port.WithdrawalRequestRepository
 import org.assertj.core.api.Assertions.assertThat
@@ -40,6 +41,7 @@ import java.time.LocalDateTime
 class SlotDeactivationConcurrencyTest(
     @Autowired private val students: StudentRepository,
     @Autowired private val withdrawalRequests: WithdrawalRequestRepository,
+    @Autowired private val audit: StudentAuditRepository,
     @Autowired private val slots: SlotRepository,
     @Autowired private val bookings: BookingRepository,
     @Autowired private val requests: MakeupRequestRepository,
@@ -56,7 +58,7 @@ class SlotDeactivationConcurrencyTest(
     private val lessonDate = LocalDate.of(2007, 5, 8)
     private val monthStart = LocalDate.of(2007, 1, 1)
     private val clock = Clock.fixed(LocalDateTime.of(2007, 5, 2, 12, 0).atZone(WorkshopTime.ZONE).toInstant(), WorkshopTime.ZONE)
-    private val deactivate = DeactivateSlot(slots, students, withdrawalRequests, bookings, requests, deactivationQueries, transactionRunner, clock)
+    private val deactivate = DeactivateSlot(slots, students, withdrawalRequests, audit, bookings, requests, deactivationQueries, transactionRunner, clock)
 
     private fun <T> withSlots(count: Int, block: (List<Long>) -> T): T {
         val slotIds = List(count) { fixtures.slot() }
@@ -74,9 +76,10 @@ class SlotDeactivationConcurrencyTest(
             withSlots(1) { (slot) ->
                 fixtures.monthlyStudent(slot, startDate = monthStart)
                 val newcomer = fixtures.monthlyStudent(startDate = monthStart)
+                val actor = fixtures.user("LEAD_TEACHER")
 
                 val outcomes = runConcurrently(
-                    listOf({ deactivate.deactivate(slot); Unit }, inOwnTransaction(transactions) { assign.assign(newcomer, slot) }),
+                    listOf({ deactivate.deactivate(slot, actor); Unit }, inOwnTransaction(transactions) { assign.assign(newcomer, slot) }),
                 )
 
                 assertOnlyBusinessFailures(outcomes)
@@ -100,7 +103,7 @@ class SlotDeactivationConcurrencyTest(
                 val actor = fixtures.user("LEAD_TEACHER")
 
                 val outcomes = runConcurrently(
-                    listOf({ deactivate.deactivate(target); Unit }, inOwnTransaction(transactions) { resolve.approve(request, actor) }),
+                    listOf({ deactivate.deactivate(target, actor); Unit }, inOwnTransaction(transactions) { resolve.approve(request, actor) }),
                 )
 
                 assertOnlyBusinessFailures(outcomes)

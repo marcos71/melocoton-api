@@ -227,7 +227,7 @@ class StudentController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "status_conflict: the student already has that type. student_inactive",
+            description = "status_conflict: the student already has that type. student_inactive. withdrawal_scheduled (DI-187)",
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],
         ),
     )
@@ -250,7 +250,7 @@ class StudentController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "status_conflict: the student already has that type. student_inactive",
+            description = "status_conflict: the student already has that type. student_inactive. withdrawal_scheduled (DI-187)",
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],
         ),
     )

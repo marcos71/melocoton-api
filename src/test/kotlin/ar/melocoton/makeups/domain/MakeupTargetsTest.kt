@@ -28,12 +28,13 @@ class MakeupTargetsTest {
         lesson: TargetLesson,
         busy: Set<LocalDate> = emptySet(),
         horizon: LocalDate? = horizonEnd,
-    ) = assertThatThrownBy { requireValidTarget(lesson, busy, horizon, now) }.isInstanceOf(InvalidTarget::class.java)
+        lastLessonDate: LocalDate? = null,
+    ) = assertThatThrownBy { requireValidTarget(lesson, busy, horizon, lastLessonDate, now) }.isInstanceOf(InvalidTarget::class.java)
 
     @Test
     fun `RF18_aFreeFutureLessonOfAnActiveSlotIsValid`() {
-        assertThatCode { requireValidTarget(lesson(), emptySet(), horizonEnd, now) }.doesNotThrowAnyException()
-        assertThat(isValidTarget(lesson(), emptySet(), horizonEnd, now)).isTrue()
+        assertThatCode { requireValidTarget(lesson(), emptySet(), horizonEnd, null, now) }.doesNotThrowAnyException()
+        assertThat(isValidTarget(lesson(), emptySet(), horizonEnd, null, now)).isTrue()
     }
 
     @Test
@@ -58,6 +59,17 @@ class MakeupTargetsTest {
     }
 
     @Test
+    fun `RN18_DI187_targetAfterLastLessonDateIsInvalid`() {
+        val lastLesson = thursday.minusDays(1)
+
+        invalid(lesson(), lastLessonDate = lastLesson).hasMessageContaining("fecha de baja")
+        // The counter-proposal has no horizon but the bound still applies.
+        invalid(lesson(), horizon = null, lastLessonDate = lastLesson).hasMessageContaining("fecha de baja")
+        assertThat(isValidTarget(lesson(), emptySet(), null, lastLesson, now)).isFalse()
+        assertThat(isValidTarget(lesson(), emptySet(), null, thursday, now)).isTrue()
+    }
+
+    @Test
     fun `RF18_aDayWhereTheStudentHasAnotherLessonIsInvalid`() {
         invalid(lesson(), busy = setOf(thursday)).hasMessageContaining("ya tiene")
     }
@@ -68,20 +80,20 @@ class MakeupTargetsTest {
         val day61 = day60.plusDays(1)
         assertThat(horizonEnd).isEqualTo(day60)
 
-        assertThat(isValidTarget(lesson(date = day60, day = DayOfWeek.SATURDAY), emptySet(), horizonEnd, now)).isTrue()
-        assertThat(isValidTarget(lesson(date = day61, day = DayOfWeek.SUNDAY), emptySet(), horizonEnd, now)).isFalse()
+        assertThat(isValidTarget(lesson(date = day60, day = DayOfWeek.SATURDAY), emptySet(), horizonEnd, null, now)).isTrue()
+        assertThat(isValidTarget(lesson(date = day61, day = DayOfWeek.SUNDAY), emptySet(), horizonEnd, null, now)).isFalse()
     }
 
     @Test
     fun `DI146_withoutHorizonAFarLessonIsValid`() {
         val far = LocalDate.of(2027, 6, 3)
 
-        assertThat(isValidTarget(lesson(date = far), emptySet(), null, now)).isTrue()
+        assertThat(isValidTarget(lesson(date = far), emptySet(), null, null, now)).isTrue()
     }
 
     @Test
     fun `RF18_aFullLessonIsStillAValidTarget`() {
-        assertThat(isValidTarget(lesson(occupancy = 12), emptySet(), horizonEnd, now)).isTrue()
+        assertThat(isValidTarget(lesson(occupancy = 12), emptySet(), horizonEnd, null, now)).isTrue()
     }
 
     @Test
@@ -99,7 +111,7 @@ class MakeupTargetsTest {
         val full = lesson(start = LocalTime.of(12, 0), occupancy = 12)
         val inactive = lesson(active = false)
 
-        val result = validTargets(listOf(later, evening, full, inactive, early), emptySet(), horizonEnd, 12, now)
+        val result = validTargets(listOf(later, evening, full, inactive, early), emptySet(), horizonEnd, null, 12, now)
 
         assertThat(result).containsExactly(early, evening, later)
     }

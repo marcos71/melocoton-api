@@ -687,6 +687,49 @@
         "tags" : [ "Health" ]
       }
     },
+    "/api/v1/jobs/apply-scheduled-withdrawals" : {
+      "post" : {
+        "description" : "Every active student whose withdrawal effective date is today or earlier becomes inactive without a fixed slot. Idempotent: a second run changes nothing, and a missed run is made up by the next one.",
+        "operationId" : "applyScheduledWithdrawals",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobRunResponse"
+                }
+              }
+            },
+            "description" : "The run finished; affected is the number of students it withdrew"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_authenticated: the service token is missing or wrong"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "service_busy: the database was busy for at least one student; the others were applied and the timer runs it again"
+          }
+        },
+        "security" : [ {
+          "serviceToken" : [ ]
+        } ],
+        "summary" : "Apply the scheduled withdrawals that are due (RF-21, RN-21, DI-187)",
+        "tags" : [ "Jobs" ]
+      }
+    },
     "/api/v1/jobs/close-attendance" : {
       "post" : {
         "description" : "Every scheduled booking with a lesson date on or before the last closed day (today from 23:59, yesterday before) becomes unrecorded. Idempotent: a second run changes nothing.",
@@ -3752,7 +3795,7 @@
                 }
               }
             },
-            "description" : "withdrawal_already_requested. not_monthly_with_fixed_slot: a drop-in student, or one without a fixed slot. student_inactive"
+            "description" : "withdrawal_already_requested. not_monthly_with_fixed_slot: a drop-in student, or one without a fixed slot. student_inactive. withdrawal_scheduled: the withdrawal is already scheduled (DI-187)"
           },
           "429" : {
             "content" : {
@@ -4108,7 +4151,7 @@
                 }
               }
             },
-            "description" : "status_conflict: the student already has that type. student_inactive"
+            "description" : "status_conflict: the student already has that type. student_inactive. withdrawal_scheduled (DI-187)"
           },
           "429" : {
             "content" : {
@@ -4360,7 +4403,7 @@
                 }
               }
             },
-            "description" : "status_conflict: the student already has that type. student_inactive"
+            "description" : "status_conflict: the student already has that type. student_inactive. withdrawal_scheduled (DI-187)"
           },
           "429" : {
             "content" : {
@@ -4452,7 +4495,7 @@
                 }
               }
             },
-            "description" : "enrollment_type_mismatch: the student is not monthly. student_inactive. slot_inactive. fixed_students_full: the slot already has as many fixed students as its capacity; details is FixedStudentsFullDetails (DI-66)"
+            "description" : "enrollment_type_mismatch: the student is not monthly. student_inactive. withdrawal_scheduled (DI-187). slot_inactive. fixed_students_full: the slot already has as many fixed students as its capacity; details is FixedStudentsFullDetails (DI-66)"
           },
           "429" : {
             "content" : {
@@ -4977,9 +5020,71 @@
         "tags" : [ "Students" ]
       }
     },
+    "/api/v1/students/{id}/scheduled-withdrawal/cancel" : {
+      "post" : {
+        "description" : "The student keeps being active and the fixed bookings the scheduling cancelled are generated again. Make-up bookings and requests it cancelled are not restored.",
+        "operationId" : "cancelScheduledWithdrawal",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudentProfileResponse"
+                }
+              }
+            },
+            "description" : "The student as it is now"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the id is not a student"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "status_conflict: the student has no scheduled withdrawal (or the job applied it first)"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Undo a scheduled withdrawal (RF-21, DI-187)",
+        "tags" : [ "Withdrawals" ]
+      }
+    },
     "/api/v1/students/{id}/withdraw" : {
       "post" : {
-        "description" : "The student becomes inactive and loses the fixed slot; future bookings are cancelled with the entitlement returned. A pending request of the student is applied too.",
+        "description" : "The student becomes inactive and loses the fixed slot; future bookings are cancelled with the entitlement returned. A pending request of the student is applied too. A monthly student whose current month is paid is not withdrawn now: the withdrawal is scheduled for the 1st of next month (effectiveDate) and only what is on or after that date is cancelled (DI-187).",
         "operationId" : "withdrawStudent",
         "parameters" : [ {
           "in" : "path",
@@ -5038,7 +5143,7 @@
                 }
               }
             },
-            "description" : "status_conflict: the student is already inactive"
+            "description" : "status_conflict: the student is already inactive; withdrawal_scheduled: the withdrawal is already scheduled"
           },
           "429" : {
             "content" : {
@@ -5060,7 +5165,7 @@
     },
     "/api/v1/students/{id}/withdrawal-impact" : {
       "get" : {
-        "description" : "Future bookings by type, the open make-up request, the unfinished pieces, the owed months and whether the current month is paid.",
+        "description" : "Future bookings by type, the open make-up request, the unfinished pieces, the owed months and whether the current month is paid. The bookings and the request listed are what the withdrawal cancels; when it would be scheduled (effectiveDate), the lessons before that date are in keptBookings and keptMakeupRequest (DI-187, DI-189).",
         "operationId" : "getWithdrawalImpact",
         "parameters" : [ {
           "in" : "path",
@@ -5100,7 +5205,7 @@
                 }
               }
             },
-            "description" : "status_conflict: the student is already inactive"
+            "description" : "status_conflict: the student is already inactive; withdrawal_scheduled: the withdrawal is already scheduled"
           },
           "429" : {
             "content" : {
@@ -5216,6 +5321,7 @@
     },
     "/api/v1/withdrawal-requests/{id}/apply" : {
       "post" : {
+        "description" : "Same effect as the direct withdrawal: immediate, or scheduled for the 1st of next month when the current month is paid (DI-187).",
         "operationId" : "applyWithdrawalRequest",
         "parameters" : [ {
           "in" : "path",
@@ -5255,7 +5361,7 @@
                 }
               }
             },
-            "description" : "status_conflict: the request is not pending any more"
+            "description" : "status_conflict: the request is not pending any more; withdrawal_scheduled: the student's withdrawal is already scheduled"
           },
           "429" : {
             "content" : {
@@ -5278,6 +5384,27 @@
   },
   "components" : {
     "schemas" : {
+      "AffectedFixedStudentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : "string"
+          },
+          "withdrawalEffectiveDate" : {
+            "type" : [ "string", "null" ],
+            "format" : "date",
+            "description" : "The 1st of the month the student's scheduled withdrawal takes effect (DI-187); deactivating the slot applies it now (DI-191). Null when none is scheduled"
+          }
+        },
+        "required" : [ "id", "name", "phone" ]
+      },
       "AffectedLessonResponse" : {
         "type" : "object",
         "properties" : {
@@ -5312,6 +5439,11 @@
         "properties" : {
           "cancelled" : {
             "$ref" : "#/components/schemas/CancelledResponse"
+          },
+          "effectiveDate" : {
+            "type" : [ "string", "null" ],
+            "format" : "date",
+            "description" : "Null: applied now; otherwise the student attends until the day before (DI-187)"
           },
           "request" : {
             "$ref" : "#/components/schemas/WithdrawalRequestResponse"
@@ -6489,13 +6621,18 @@
         "properties" : {
           "canRequest" : {
             "type" : "boolean",
-            "description" : "True when the student is active, monthly and has a fixed slot"
+            "description" : "True when the student is active, monthly, has a fixed slot and no scheduled withdrawal"
           },
           "items" : {
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/WithdrawalRequestResponse"
             }
+          },
+          "withdrawalEffectiveDate" : {
+            "type" : [ "string", "null" ],
+            "format" : "date",
+            "description" : "The 1st of the month the student leaves, when the withdrawal is scheduled (DI-187). Null otherwise"
           }
         },
         "required" : [ "canRequest", "items" ]
@@ -7410,9 +7547,9 @@
           },
           "fixedStudents" : {
             "type" : "array",
-            "description" : "Students whose fixed slot is this one: they stay monthly without a fixed slot",
+            "description" : "Students whose fixed slot is this one: they stay monthly without a fixed slot, except those with a scheduled withdrawal, who leave now (DI-191)",
             "items" : {
-              "$ref" : "#/components/schemas/AffectedStudentResponse"
+              "$ref" : "#/components/schemas/AffectedFixedStudentResponse"
             }
           },
           "makeupBookings" : {
@@ -7632,6 +7769,11 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "withdrawalEffectiveDate" : {
+            "type" : [ "string", "null" ],
+            "format" : "date",
+            "description" : "The 1st of the month the student leaves, when the withdrawal is scheduled (DI-187); the student attends until the day before. Null otherwise"
           }
         },
         "required" : [ "active", "enrollmentType", "id", "name" ]
@@ -7726,6 +7868,11 @@
             "items" : {
               "$ref" : "#/components/schemas/UpcomingLessonResponse"
             }
+          },
+          "withdrawalEffectiveDate" : {
+            "type" : [ "string", "null" ],
+            "format" : "date",
+            "description" : "The 1st of the month the student leaves, when the withdrawal is scheduled (DI-187); the student attends until the day before. Null otherwise"
           }
         },
         "required" : [ "active", "email", "enrollmentType", "id", "name", "owedMonths", "phone", "upcomingLessons" ]
@@ -8058,6 +8205,11 @@
               "$ref" : "#/components/schemas/UpcomingLessonResponse"
             }
           },
+          "effectiveDate" : {
+            "type" : [ "string", "null" ],
+            "format" : "date",
+            "description" : "Null: the withdrawal would be applied now. Otherwise it would be scheduled for this day and the student attends until the day before (DI-187)"
+          },
           "fixedBookings" : {
             "type" : "array",
             "items" : {
@@ -8067,6 +8219,21 @@
           "fixedSlot" : {
             "oneOf" : [ {
               "$ref" : "#/components/schemas/FixedSlotResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "keptBookings" : {
+            "type" : "array",
+            "description" : "Scheduled lessons before the effective date: the student still attends them. Empty when the withdrawal would be immediate",
+            "items" : {
+              "$ref" : "#/components/schemas/UpcomingLessonResponse"
+            }
+          },
+          "keptMakeupRequest" : {
+            "description" : "The open make-up request for a lesson before the effective date, which stays open. Null when there is none",
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/OpenMakeupRequestResponse"
             }, {
               "type" : "null"
             } ]
@@ -8113,7 +8280,7 @@
             }
           }
         },
-        "required" : [ "currentMonthPaid", "dropInBookings", "fixedBookings", "makeupBookings", "name", "owedMonths", "studentId", "unfinishedPieces" ]
+        "required" : [ "currentMonthPaid", "dropInBookings", "fixedBookings", "keptBookings", "makeupBookings", "name", "owedMonths", "studentId", "unfinishedPieces" ]
       },
       "WithdrawalReasonRequest" : {
         "type" : "object",
@@ -8211,6 +8378,11 @@
         "properties" : {
           "cancelled" : {
             "$ref" : "#/components/schemas/CancelledResponse"
+          },
+          "effectiveDate" : {
+            "type" : [ "string", "null" ],
+            "format" : "date",
+            "description" : "Null: applied now; otherwise the student attends until the day before (DI-187)"
           },
           "student" : {
             "$ref" : "#/components/schemas/StudentProfileResponse"

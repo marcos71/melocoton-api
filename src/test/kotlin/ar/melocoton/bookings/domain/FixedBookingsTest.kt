@@ -104,6 +104,18 @@ class FixedBookingsTest {
         assertThat(result).contains(date("2026-12-01")).doesNotContain(date("2026-12-08"))
     }
 
+    @Test
+    fun `fixedBookingDates_withdrawalCancelledDateIsGeneratedAgain`() {
+        val existing = listOf(
+            ExistingBooking(date("2026-12-01"), BookingStatus.CANCELLED, CancellationReason.WITHDRAWAL),
+            ExistingBooking(date("2026-12-08"), BookingStatus.CANCELLED, CancellationReason.STUDENT),
+        )
+
+        val result = dates(existing = existing)
+
+        assertThat(result).contains(date("2026-12-01")).doesNotContain(date("2026-12-08"))
+    }
+
     // ---- lesson time ----
 
     @Test

@@ -92,6 +92,8 @@ data class StudentItemResponse(
     val enrollmentType: EnrollmentType,
     val fixedSlot: FixedSlotResponse?,
     val active: Boolean,
+    @field:Schema(type = "string", format = "date", description = "The 1st of the month the student leaves, when the withdrawal is scheduled (DI-187); the student attends until the day before. Null otherwise")
+    val withdrawalEffectiveDate: LocalDate?,
 )
 
 /** A row of the students directory: only what the assistant teacher may read (RF-62). */
@@ -139,6 +141,8 @@ data class StudentProfileResponse(
     @field:Schema(type = "string", format = "date", description = "Only for MONTHLY students")
     val monthlyStartDate: LocalDate?,
     val fixedSlot: FixedSlotResponse?,
+    @field:Schema(type = "string", format = "date", description = "The 1st of the month the student leaves, when the withdrawal is scheduled (DI-187); the student attends until the day before. Null otherwise")
+    val withdrawalEffectiveDate: LocalDate?,
     @field:Schema(description = "Scheduled classes that have not started, by date and start time")
     val upcomingLessons: List<UpcomingLessonResponse>,
     @field:Schema(description = "Al día or Adeuda (RN-12). Null only when the student has no monthly span at all, current or closed (DI-111, DI-174)")
@@ -181,6 +185,7 @@ fun StudentSummary.toResponse() = StudentItemResponse(
     enrollmentType = enrollmentType,
     fixedSlot = fixedSlot?.toResponse(),
     active = active,
+    withdrawalEffectiveDate = withdrawalEffectiveDate,
 )
 
 fun StudentDirectoryEntry.toResponse() =
@@ -195,6 +200,7 @@ fun StudentProfile.toResponse() = StudentProfileResponse(
     enrollmentType = enrollmentType,
     monthlyStartDate = monthlyStartDate,
     fixedSlot = fixedSlot?.toResponse(),
+    withdrawalEffectiveDate = withdrawalEffectiveDate,
     upcomingLessons = upcomingLessons.map { it.toResponse() },
     paymentStanding = monthlyStanding?.standing,
     owedMonths = monthlyStanding?.owedMonths.orEmpty(),

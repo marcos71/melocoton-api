@@ -94,6 +94,7 @@ class StudentQueriesJdbc(private val jdbc: JdbcTemplate) : StudentQueries {
     private companion object {
         const val PROFILE_SELECT = """
             SELECT u.id, u.name, u.email, u.phone, u.active, s.enrollment_type, s.monthly_start_date,
+                   s.withdrawal_effective_date,
                    sl.id AS slot_id, sl.day_of_week, sl.start_time, sl.end_time
             FROM student s
             JOIN app_user u ON u.id = s.user_id
@@ -109,6 +110,7 @@ class StudentQueriesJdbc(private val jdbc: JdbcTemplate) : StudentQueries {
                 enrollmentType = EnrollmentType.valueOf(rs.getString("enrollment_type")),
                 monthlyStartDate = rs.getObject("monthly_start_date", LocalDate::class.java),
                 fixedSlot = rs.fixedSlot(),
+                withdrawalEffectiveDate = rs.getObject("withdrawal_effective_date", LocalDate::class.java),
             )
         }
 
@@ -135,6 +137,7 @@ class StudentQueriesJdbc(private val jdbc: JdbcTemplate) : StudentQueries {
                 enrollmentType = EnrollmentType.valueOf(rs.getString("enrollment_type")),
                 fixedSlot = rs.fixedSlot(),
                 active = rs.getBoolean("active"),
+                withdrawalEffectiveDate = rs.getObject("withdrawal_effective_date", LocalDate::class.java),
             )
         }
 

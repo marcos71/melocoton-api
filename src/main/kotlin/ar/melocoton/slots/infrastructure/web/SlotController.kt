@@ -1,5 +1,6 @@
 package ar.melocoton.slots.infrastructure.web
 
+import ar.melocoton.shared.domain.SessionUser
 import ar.melocoton.shared.infrastructure.web.ErrorResponse
 import ar.melocoton.slots.application.CreateSlot
 import ar.melocoton.slots.application.DeactivateSlot
@@ -17,6 +18,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.http.HttpStatus
+import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -183,5 +185,6 @@ class SlotController(
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],
         ),
     )
-    fun deactivate(@PathVariable id: Long): SlotDeactivationResponse = deactivateSlot.deactivate(id).toResponse()
+    fun deactivate(@AuthenticationPrincipal user: SessionUser, @PathVariable id: Long): SlotDeactivationResponse =
+        deactivateSlot.deactivate(id, user.userId).toResponse()
 }

@@ -1,6 +1,7 @@
 package ar.melocoton.students.application.port
 
 import ar.melocoton.students.domain.Student
+import java.time.LocalDate
 
 /**
  * Output port for the write side of students: creating the student part of an account and the fixed
@@ -29,7 +30,7 @@ interface StudentRepository {
 
     /**
      * Writes the whole state of a student already locked in this transaction: the enrollment type, the fixed slot
-     * and the monthly start date of `student`, and the account state of `app_user`, which is the only
+     * the monthly start date and the scheduled withdrawal date of `student`, and the account state of `app_user`, which is the only
      * source of whether the student is active.
      */
     fun save(student: Student)
@@ -48,4 +49,7 @@ interface StudentRepository {
 
     /** Ids of the active monthly students whose fixed slot is active, ascending. Plain read: lock each student before acting on it. */
     fun findIdsWithActiveFixedSlot(): List<Long>
+
+    /** Ids of active students whose scheduled withdrawal is due on or before [today], ascending. Plain read: lock each one. */
+    fun findIdsWithWithdrawalDue(today: LocalDate): List<Long>
 }

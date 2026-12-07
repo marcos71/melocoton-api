@@ -18,6 +18,8 @@ data class StudentSummary(
     val enrollmentType: EnrollmentType,
     val fixedSlot: FixedSlotSummary?,
     val active: Boolean,
+    /** The 1st of the month the student leaves, when the withdrawal is scheduled (DI-187). */
+    val withdrawalEffectiveDate: LocalDate? = null,
 )
 
 /** A row of the students directory: what the assistant teacher may read of a student (RF-62, D-29, DI-76). */
@@ -33,6 +35,8 @@ data class StudentProfile(
     val enrollmentType: EnrollmentType,
     val monthlyStartDate: LocalDate?,
     val fixedSlot: FixedSlotSummary?,
+    /** The 1st of the month the student leaves, when the withdrawal is scheduled (DI-187). */
+    val withdrawalEffectiveDate: LocalDate? = null,
     /** Scheduled classes that have not started, by date and start time (DI-46). */
     val upcomingLessons: List<UpcomingLesson> = emptyList(),
     /** Null only when the student has no monthly span at all, current or closed (DI-111, DI-174). */

@@ -14,8 +14,8 @@ class StudentAuditRepositoryJdbc(private val jdbc: JdbcTemplate) : StudentAuditR
     override fun append(entry: StudentAuditEntry) {
         jdbc.update(
             """INSERT INTO student_audit (student_id, event, occurred_at, user_id, withdrawal_request_id, reason,
-                                          enrollment_type, closed_span_start, closed_span_end)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                          enrollment_type, closed_span_start, closed_span_end, withdrawal_effective_date)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             entry.studentId,
             entry.event.name,
             OffsetDateTime.ofInstant(entry.occurredAt, ZoneOffset.UTC),
@@ -25,6 +25,7 @@ class StudentAuditRepositoryJdbc(private val jdbc: JdbcTemplate) : StudentAuditR
             entry.enrollmentType?.name,
             entry.closedSpan?.start,
             entry.closedSpan?.end,
+            entry.withdrawalEffectiveDate,
         )
     }
 }

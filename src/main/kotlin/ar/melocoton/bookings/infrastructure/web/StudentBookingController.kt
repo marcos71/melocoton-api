@@ -62,7 +62,7 @@ class StudentBookingController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "enrollment_type_mismatch: the student is not monthly. student_inactive. slot_inactive. " +
+            description = "enrollment_type_mismatch: the student is not monthly. student_inactive. withdrawal_scheduled (DI-187). slot_inactive. " +
                 "fixed_students_full: the slot already has as many fixed students as its capacity; " +
                 "details is FixedStudentsFullDetails (DI-66)",
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],

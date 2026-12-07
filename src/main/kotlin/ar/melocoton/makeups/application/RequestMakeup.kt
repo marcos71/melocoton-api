@@ -60,7 +60,9 @@ class RequestMakeup(
         val occupancy = bookings.occupancyOn(slot.id, targetDate)
         val target = TargetLesson(slot.id, slot.dayOfWeek, slot.active, targetDate, slot.startTime, slot.endTime, occupancy)
         val busy = busyDates.between(student, targetDate, targetDate, now)
-        requireValidTarget(target, busy, horizonEnd(now.toLocalDate(), settings.get().makeupHorizonDays), now)
+        requireValidTarget(
+            target, busy, horizonEnd(now.toLocalDate(), settings.get().makeupHorizonDays), student.lastLessonDate, now,
+        )
         requireFreePlace(Slot.CAPACITY, occupancy)
 
         val created = requests.create(studentId, originalBookingId, targetSlotId, targetDate, actorId, clock.instant())

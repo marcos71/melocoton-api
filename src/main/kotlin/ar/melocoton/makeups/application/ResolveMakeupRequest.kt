@@ -71,6 +71,7 @@ class ResolveMakeupRequest(
             targetLesson(slot, lesson.date, occupancy),
             busyDates.between(student, lesson.date, lesson.date, now),
             horizonEnd(requestDate, settings.get().makeupHorizonDays),
+            student.lastLessonDate,
             now,
         )
         requireFreePlace(Slot.CAPACITY, occupancy)
@@ -113,6 +114,7 @@ class ResolveMakeupRequest(
             targetLesson(slot, proposedDate, occupancy),
             busyDates.between(student, proposedDate, proposedDate, now),
             horizonEnd = null,
+            lastLessonDate = student.lastLessonDate,
             now = now,
         )
         requireFreePlace(Slot.CAPACITY, occupancy)

@@ -55,8 +55,11 @@ class WithdrawalEndpointTest(
 
     private class Scenario(val student: Long, val slot: Long, val fixed: List<Long>, val makeup: Long, val makeupRequest: Long, val pendingRequest: Long)
 
-    /** A monthly student with 3 future fixed bookings, 1 scheduled make-up, an open request and 2 unfinished pieces. */
-    private fun scenario(): Scenario {
+    /**
+     * A monthly student with 3 future fixed bookings (24/11, 1/12, 8/12), 1 scheduled make-up (15/12), an open request
+     * targeting [openRequestDate] and 2 unfinished pieces.
+     */
+    private fun scenario(openRequestDate: LocalDate = LocalDate.of(2026, 12, 8)): Scenario {
         val slot = fixtures.slot()
         val student = fixtures.monthlyStudent(slot, startDate = LocalDate.of(2026, 9, 1))
         val fixed = (0L..2L).map { fixtures.booking(student, slot, date = tuesday.plusWeeks(it)) }
@@ -64,11 +67,13 @@ class WithdrawalEndpointTest(
         val makeup = fixtures.booking(student, slot, type = "MAKEUP", originalBookingId = absence, date = LocalDate.of(2026, 12, 15))
         val makeupRequest = fixtures.makeupRequest(student, absence, slot, status = "APPROVED", makeupBookingId = makeup, targetDate = LocalDate.of(2026, 12, 15))
         val otherAbsence = fixtures.booking(student, slot, status = "ABSENT_RECOVERABLE", date = LocalDate.of(2026, 11, 3))
-        val pending = fixtures.makeupRequest(student, otherAbsence, slot, targetDate = LocalDate.of(2026, 12, 8))
+        val pending = fixtures.makeupRequest(student, otherAbsence, slot, targetDate = openRequestDate)
         fixtures.piece(student, status = "IN_PROGRESS")
         fixtures.piece(student, status = "GLAZED")
         return Scenario(student, slot, fixed, makeup, makeupRequest, pending)
     }
+
+    private fun payCurrentMonth(student: Long) = api.record(lead, api.monthlyFee(student, "2026-11")).andExpect { status { isCreated() } }
 
     @Test
     fun `CP15_withdrawalAppliesRn09InOneTransaction`() {
@@ -216,7 +221,8 @@ class WithdrawalEndpointTest(
         api.get(lead, "/students/${s.student}/withdrawal-impact").andExpect {
             status { isOk() }
             jsonPath("$.name") { value("Test") }
-            jsonPath("$.fixedBookings.length()") { value(3) }
+            // The month is paid: the withdrawal would be scheduled for 1/12, so the 24/11 lesson is kept (DI-187, DI-189).
+            jsonPath("$.fixedBookings.length()") { value(2) }
             jsonPath("$.makeupBookings.length()") { value(1) }
             jsonPath("$.dropInBookings.length()") { value(0) }
             jsonPath("$.openMakeupRequest.requestId") { value(s.pendingRequest) }
@@ -261,5 +267,132 @@ class WithdrawalEndpointTest(
         api.post(lead, "/students/$student/withdraw").andExpect { status { isOk() } }
 
         assertThat(auditRows(student).single()["closed_span_start"]).isNull()
+    }
+
+    @Test
+    fun `RF21_DI187_paidMonthSchedulesWithdrawal`() {
+        val s = scenario()
+        payCurrentMonth(s.student)
+
+        api.post(lead, "/students/${s.student}/withdraw", mapOf("reason" to "Se mudó")).andExpect {
+            status { isOk() }
+            jsonPath("$.effectiveDate") { value("2026-12-01") }
+            jsonPath("$.student.active") { value(true) }
+            jsonPath("$.student.withdrawalEffectiveDate") { value("2026-12-01") }
+            jsonPath("$.student.fixedSlot.id") { value(s.slot) }
+            jsonPath("$.cancelled.fixedBookings") { value(2) }
+            jsonPath("$.cancelled.makeupBookings") { value(1) }
+            jsonPath("$.cancelled.makeupRequests") { value(1) }
+        }
+
+        assertThat(jdbc.queryForObject("SELECT active FROM app_user WHERE id = ?", Boolean::class.java, s.student)).isTrue()
+        assertThat(jdbc.queryForObject("SELECT fixed_slot_id FROM student WHERE user_id = ?", Long::class.javaObjectType, s.student)).isEqualTo(s.slot)
+        assertThat(statusOf(s.fixed[0])).isEqualTo("SCHEDULED")
+        (s.fixed.drop(1) + s.makeup).forEach {
+            assertThat(statusOf(it)).isEqualTo("CANCELLED")
+            assertThat(reasonOf(it)).isEqualTo("WITHDRAWAL")
+        }
+        assertThat(requestRow(s.pendingRequest)).containsEntry("status", "CANCELLED").containsEntry("close_reason", "WITHDRAWAL")
+        assertThat(requestRow(s.makeupRequest)).containsEntry("status", "CANCELLED").containsEntry("close_reason", "BOOKING_CANCELLED")
+        val audit = auditRows(s.student).single()
+        assertThat(audit["event"]).isEqualTo("WITHDRAWAL_SCHEDULED")
+        assertThat(audit["withdrawal_effective_date"].toString()).isEqualTo("2026-12-01")
+        assertThat(audit["reason"]).isEqualTo("Se mudó")
+        assertThat(audit["closed_span_start"]).isNull()
+        api.get(lead, "/students/${s.student}").andExpect { jsonPath("$.withdrawalEffectiveDate") { value("2026-12-01") } }
+    }
+
+    @Test
+    fun `RF21_DI187_anOpenRequestForALessonBeforeTheDateStaysOpen`() {
+        val s = scenario(openRequestDate = tuesday)
+        payCurrentMonth(s.student)
+
+        api.post(lead, "/students/${s.student}/withdraw").andExpect { status { isOk() } }
+
+        assertThat(requestRow(s.pendingRequest)).containsEntry("status", "PENDING")
+    }
+
+    @Test
+    fun `RF21_DI187_applyRequestWithPaidMonthSchedules`() {
+        val s = scenario()
+        payCurrentMonth(s.student)
+        val requestId = api.jsonOf(api.post(api.studentSession(s.student), "/students/me/withdrawal-requests", mapOf("reason" to "Trabajo")))["id"].asLong()
+
+        api.post(lead, "/withdrawal-requests/$requestId/apply").andExpect {
+            status { isOk() }
+            jsonPath("$.request.status") { value("APPLIED") }
+            jsonPath("$.effectiveDate") { value("2026-12-01") }
+            jsonPath("$.cancelled.fixedBookings") { value(2) }
+        }
+
+        assertThat(jdbc.queryForObject("SELECT active FROM app_user WHERE id = ?", Boolean::class.java, s.student)).isTrue()
+        val audit = auditRows(s.student).single()
+        assertThat(audit["event"]).isEqualTo("WITHDRAWAL_SCHEDULED")
+        assertThat(audit["withdrawal_request_id"]).isEqualTo(requestId)
+    }
+
+    @Test
+    fun `RF21_unpaidMonthWithdrawsImmediately`() {
+        val s = scenario()
+
+        api.post(lead, "/students/${s.student}/withdraw").andExpect {
+            status { isOk() }
+            jsonPath("$.effectiveDate") { doesNotExist() }
+            jsonPath("$.student.active") { value(false) }
+            jsonPath("$.student.withdrawalEffectiveDate") { doesNotExist() }
+        }
+
+        assertThat(auditRows(s.student).single()["event"]).isEqualTo("WITHDRAWAL")
+    }
+
+    @Test
+    fun `RF21_DI187_scheduledStudentCannotBeWithdrawnAgain`() {
+        val s = scenario()
+        payCurrentMonth(s.student)
+        api.post(lead, "/students/${s.student}/withdraw").andExpect { status { isOk() } }
+
+        api.post(lead, "/students/${s.student}/withdraw").isError(409, "withdrawal_scheduled")
+            .andExpect { jsonPath("$.error.message") { value("El alumno tiene una baja programada para el 1/12/2026.") } }
+        assertThat(auditRows(s.student)).hasSize(1)
+    }
+
+    @Test
+    fun `CU11_DI187_impactSplitsKeptAndCancelled`() {
+        val s = scenario(openRequestDate = tuesday)
+        payCurrentMonth(s.student)
+
+        api.get(lead, "/students/${s.student}/withdrawal-impact").andExpect {
+            status { isOk() }
+            jsonPath("$.effectiveDate") { value("2026-12-01") }
+            jsonPath("$.keptBookings.length()") { value(1) }
+            jsonPath("$.keptBookings[0].bookingId") { value(s.fixed[0]) }
+            jsonPath("$.fixedBookings.length()") { value(2) }
+            jsonPath("$.makeupBookings.length()") { value(1) }
+            jsonPath("$.openMakeupRequest") { doesNotExist() }
+            jsonPath("$.keptMakeupRequest.requestId") { value(s.pendingRequest) }
+        }
+    }
+
+    @Test
+    fun `CU11_DI187_impactImmediateHasNullEffectiveDate`() {
+        val s = scenario()
+
+        api.get(lead, "/students/${s.student}/withdrawal-impact").andExpect {
+            status { isOk() }
+            jsonPath("$.effectiveDate") { doesNotExist() }
+            jsonPath("$.keptBookings.length()") { value(0) }
+            jsonPath("$.keptMakeupRequest") { doesNotExist() }
+            jsonPath("$.fixedBookings.length()") { value(3) }
+            jsonPath("$.openMakeupRequest.requestId") { value(s.pendingRequest) }
+        }
+    }
+
+    @Test
+    fun `CU11_DI187_impactOfScheduledStudentIs409`() {
+        val s = scenario()
+        payCurrentMonth(s.student)
+        api.post(lead, "/students/${s.student}/withdraw").andExpect { status { isOk() } }
+
+        api.get(lead, "/students/${s.student}/withdrawal-impact").isError(409, "withdrawal_scheduled")
     }
 }

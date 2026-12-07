@@ -292,7 +292,7 @@ class StudentTest {
     fun `RF06_releaseFixedSlotLeavesTheStudentMonthlyWithoutSlot`() {
         val student = monthly()
 
-        student.releaseFixedSlot()
+        student.releaseFixedSlot(LocalDate.of(2026, 11, 19))
 
         assertThat(student.fixedSlotId).isNull()
         assertThat(student.enrollmentType).isEqualTo(EnrollmentType.MONTHLY)

@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.transaction.annotation.Transactional
+import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import java.time.LocalDate
 
@@ -58,6 +59,20 @@ class SlotDeactivationEndpointTest(
 
     private fun withdrawalRow(id: Long) =
         jdbc.queryForMap("SELECT status, close_reason, resolved_by, resolved_at FROM withdrawal_request WHERE id = ?", id)
+
+    @Test
+    fun `DI191_impactCarriesTheScheduledWithdrawalDateOfFixedStudents`() {
+        val slot = fixtures.slot()
+        val scheduled = fixtures.monthlyStudent(slot, startDate = LocalDate.of(2026, 9, 1))
+        val unscheduled = fixtures.monthlyStudent(slot, startDate = LocalDate.of(2026, 9, 1))
+        jdbc.update("UPDATE student SET withdrawal_effective_date = '2026-12-01' WHERE user_id = ?", scheduled)
+
+        val impact = api.jsonOf(api.get(lead, "/slots/$slot/deactivation-impact").andExpect { status { isOk() } })
+
+        val dates = (impact["fixedStudents"] as Iterable<JsonNode>).associate { it["id"].asLong() to it["withdrawalEffectiveDate"] }
+        assertThat(dates.getValue(scheduled).asString()).isEqualTo("2026-12-01")
+        assertThat(dates.getValue(unscheduled).isNull).isTrue()
+    }
 
     @Test
     fun `RF06_deactivationListsAndCancelsWithRefund`() {

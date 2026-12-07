@@ -49,7 +49,7 @@ class MyWithdrawalController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "withdrawal_already_requested. not_monthly_with_fixed_slot: a drop-in student, or one without a fixed slot. student_inactive",
+            description = "withdrawal_already_requested. not_monthly_with_fixed_slot: a drop-in student, or one without a fixed slot. student_inactive. withdrawal_scheduled: the withdrawal is already scheduled (DI-187)",
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],
         ),
     )

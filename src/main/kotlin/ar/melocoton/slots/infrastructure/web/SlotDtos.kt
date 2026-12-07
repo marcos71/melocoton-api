@@ -3,6 +3,7 @@ package ar.melocoton.slots.infrastructure.web
 import ar.melocoton.slots.application.SlotDeactivation
 import ar.melocoton.slots.application.SlotDeactivationImpact
 import ar.melocoton.slots.application.SlotOverview
+import ar.melocoton.slots.application.port.AffectedFixedStudent
 import ar.melocoton.slots.application.port.AffectedLesson
 import ar.melocoton.slots.application.port.AffectedStudent
 import ar.melocoton.slots.domain.LessonOccupancy
@@ -103,6 +104,15 @@ fun SlotOverview.toResponse() = SlotItemResponse(
 /** A student a deactivation reaches, with the phone to warn them (RN-17 4c). */
 data class AffectedStudentResponse(val id: Long, val name: String, val phone: String)
 
+/** A fixed student of the slot and the date their scheduled withdrawal takes effect, if any (DI-187, DI-191). */
+data class AffectedFixedStudentResponse(
+    val id: Long,
+    val name: String,
+    val phone: String,
+    @field:Schema(type = "string", format = "date", description = "The 1st of the month the student's scheduled withdrawal takes effect (DI-187); deactivating the slot applies it now (DI-191). Null when none is scheduled")
+    val withdrawalEffectiveDate: LocalDate?,
+)
+
 /** A student and the lesson date they lose. */
 data class AffectedLessonResponse(
     val student: AffectedStudentResponse,
@@ -113,8 +123,8 @@ data class AffectedLessonResponse(
 /** What deactivating a slot reaches (CU-03 E2, RF-06, DI-180). */
 data class SlotDeactivationImpactResponse(
     val slot: SlotResponse,
-    @field:Schema(description = "Students whose fixed slot is this one: they stay monthly without a fixed slot")
-    val fixedStudents: List<AffectedStudentResponse>,
+    @field:Schema(description = "Students whose fixed slot is this one: they stay monthly without a fixed slot, except those with a scheduled withdrawal, who leave now (DI-191)")
+    val fixedStudents: List<AffectedFixedStudentResponse>,
     @field:Schema(description = "Scheduled fixed bookings of lessons that have not started")
     val fixedBookings: Int,
     val makeupBookings: List<AffectedLessonResponse>,
@@ -139,6 +149,8 @@ data class SlotDeactivationResponse(
 )
 
 private fun AffectedStudent.toResponse() = AffectedStudentResponse(id, name, phone)
+
+private fun AffectedFixedStudent.toResponse() = AffectedFixedStudentResponse(student.id, student.name, student.phone, withdrawalEffectiveDate)
 
 private fun AffectedLesson.toResponse() = AffectedLessonResponse(student.toResponse(), lessonDate)
 

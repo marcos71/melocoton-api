@@ -16,6 +16,7 @@ import ar.melocoton.students.domain.WithdrawalRequestStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.JdbcTemplate
@@ -165,6 +166,63 @@ class StudentWithdrawalPersistenceTest(
         assertThat(rows[0]["reason"]).isEqualTo("se fue")
         assertThat(rows[1]["enrollment_type"]).isEqualTo("MONTHLY")
         assertThat(rows[1]["closed_span_start"]).isNull()
+    }
+
+    @Test
+    fun `DI187_scheduledDateRoundTripsAndTheDueIdsOnlyHaveActiveStudentsOnOrAfterTheDate`() {
+        val due = fixtures.monthlyStudent(fixtures.slot(), startDate = LocalDate.of(2001, 1, 1))
+        val later = fixtures.monthlyStudent(fixtures.slot(), startDate = LocalDate.of(2001, 1, 1))
+        val none = fixtures.monthlyStudent(fixtures.slot(), startDate = LocalDate.of(2001, 1, 1))
+        checkNotNull(students.lockById(due)).also { it.scheduleWithdrawal(LocalDate.of(2001, 4, 1)); students.save(it) }
+        checkNotNull(students.lockById(later)).also { it.scheduleWithdrawal(LocalDate.of(2001, 5, 1)); students.save(it) }
+
+        assertThat(checkNotNull(students.findById(due)).withdrawalEffectiveDate).isEqualTo(LocalDate.of(2001, 4, 1))
+        assertThat(checkNotNull(students.findById(none)).withdrawalEffectiveDate).isNull()
+        assertThat(checkNotNull(studentQueries.findProfile(due)).withdrawalEffectiveDate).isEqualTo(LocalDate.of(2001, 4, 1))
+        assertThat(students.findIdsWithWithdrawalDue(LocalDate.of(2001, 3, 31))).doesNotContain(due, later, none)
+        assertThat(students.findIdsWithWithdrawalDue(LocalDate.of(2001, 4, 3))).contains(due).doesNotContain(later, none)
+        assertThat(students.findIdsWithWithdrawalDue(LocalDate.of(2001, 5, 1))).contains(due, later)
+    }
+
+    @Test
+    fun `DI187_auditStoresTheScheduleAndAJobWithdrawalWithoutUser`() {
+        val student = fixtures.monthlyStudent(fixtures.slot())
+        val teacher = fixtures.user("LEAD_TEACHER")
+
+        audit.append(
+            StudentAuditEntry(
+                studentId = student, event = StudentAuditEvent.WITHDRAWAL_SCHEDULED, occurredAt = createdAt, userId = teacher,
+                withdrawalRequestId = null, reason = null, enrollmentType = null, closedSpan = null,
+                withdrawalEffectiveDate = LocalDate.of(2001, 4, 1),
+            ),
+        )
+        audit.append(
+            StudentAuditEntry(
+                studentId = student, event = StudentAuditEvent.WITHDRAWAL, occurredAt = createdAt, userId = null,
+                withdrawalRequestId = null, reason = null, enrollmentType = null, closedSpan = null,
+            ),
+        )
+
+        val rows = jdbc.queryForList("SELECT event, user_id, withdrawal_effective_date FROM student_audit WHERE student_id = ? ORDER BY id", student)
+        assertThat(rows.map { it["event"] }).containsExactly("WITHDRAWAL_SCHEDULED", "WITHDRAWAL")
+        assertThat(rows[0]["withdrawal_effective_date"].toString()).isEqualTo("2001-04-01")
+        assertThat(rows[1]["user_id"]).isNull()
+    }
+
+    @Test
+    fun `DI187_theSchemaRejectsADateOnADropInStudent`() {
+        val dropIn = fixtures.dropInStudent()
+
+        assertThatThrownBy { jdbc.update("UPDATE student SET withdrawal_effective_date = '2001-04-01' WHERE user_id = ?", dropIn) }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+    }
+
+    @Test
+    fun `DI187_theSchemaRejectsADateThatIsNotTheFirstOfAMonth`() {
+        val monthly = fixtures.monthlyStudent(fixtures.slot())
+
+        assertThatThrownBy { jdbc.update("UPDATE student SET withdrawal_effective_date = '2001-04-02' WHERE user_id = ?", monthly) }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
     }
 
     @Test

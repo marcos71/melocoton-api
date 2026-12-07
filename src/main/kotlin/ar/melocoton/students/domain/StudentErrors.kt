@@ -40,6 +40,20 @@ class StudentAlreadyInactive : BusinessRuleViolation(
     kind = BusinessErrorKind.CONFLICT,
 )
 
+/** The student has a scheduled withdrawal (DI-187): the date is in the profile, so there are no details. */
+class WithdrawalScheduled(effectiveDate: LocalDate) : BusinessRuleViolation(
+    code = "withdrawal_scheduled",
+    message = "El alumno tiene una baja programada para el ${effectiveDate.format(DATE_FORMAT)}.",
+    kind = BusinessErrorKind.CONFLICT,
+)
+
+/** The student has no scheduled withdrawal to cancel (DI-187). */
+class WithdrawalNotScheduled : BusinessRuleViolation(
+    code = "status_conflict",
+    message = "El alumno no tiene una baja programada.",
+    kind = BusinessErrorKind.CONFLICT,
+)
+
 /** The student is already active: it cannot be reactivated (RF-46). */
 class StudentAlreadyActive : BusinessRuleViolation(
     code = "status_conflict",

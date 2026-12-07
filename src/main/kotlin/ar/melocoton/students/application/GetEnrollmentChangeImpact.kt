@@ -50,7 +50,7 @@ class GetEnrollmentChangeImpact(
     fun get(studentId: Long, to: EnrollmentType): EnrollmentChangeImpact {
         val now = WorkshopTime.now(clock)
         val profile = students.findProfileWithLessons(studentId, now) ?: throw StudentNotFound()
-        requireCanChangeEnrollmentType(profile.enrollmentType, profile.active, to)
+        requireCanChangeEnrollmentType(profile.enrollmentType, profile.active, to, profile.withdrawalEffectiveDate)
         val lessons = profile.upcomingLessons
         val toDropIn = to == EnrollmentType.DROP_IN
         return EnrollmentChangeImpact(

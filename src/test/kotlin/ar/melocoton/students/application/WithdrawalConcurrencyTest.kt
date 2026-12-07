@@ -7,7 +7,12 @@ import ar.melocoton.makeups.application.ResolveMakeupRequest
 import ar.melocoton.makeups.application.StudentBusyDates
 import ar.melocoton.makeups.application.port.MakeupRequestQueries
 import ar.melocoton.makeups.application.port.MakeupRequestRepository
+import ar.melocoton.payments.application.RecordPayment
 import ar.melocoton.payments.application.port.PaymentQueries
+import ar.melocoton.payments.application.port.PaymentRepository
+import ar.melocoton.payments.domain.PaymentConcept
+import ar.melocoton.payments.domain.PaymentMethod
+import ar.melocoton.payments.domain.PaymentRequest
 import ar.melocoton.schema.SchemaFixtures
 import ar.melocoton.settings.application.port.SettingsRepository
 import ar.melocoton.shared.application.port.AfterCommit
@@ -30,6 +35,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 
 /**
  * Withdrawals racing the bookings and requests of the same student (RF-20, RF-21, RF-22), against the real database
@@ -48,6 +54,7 @@ class WithdrawalConcurrencyTest(
     @Autowired private val withdrawalRequests: WithdrawalRequestRepository,
     @Autowired private val audit: StudentAuditRepository,
     @Autowired private val payments: PaymentQueries,
+    @Autowired private val paymentRepository: PaymentRepository,
     @Autowired private val accounts: UserAccountRepository,
     @Autowired private val settings: SettingsRepository,
     @Autowired private val transactions: PlatformTransactionManager,
@@ -164,6 +171,39 @@ class WithdrawalConcurrencyTest(
                 val status = jdbc.queryForObject("SELECT status FROM withdrawal_request WHERE id = ?", String::class.java, request)
                 val active = jdbc.queryForObject("SELECT active FROM app_user WHERE id = ?", Boolean::class.java, student)
                 assertThat(status to active).isIn("APPLIED" to false, "CANCELLED" to true)
+            }
+        }
+    }
+
+    @Test
+    fun `DI187_paymentAndWithdrawalConcurrently_neverAPaidMonthWithAnImmediateWithdrawal`() {
+        val recordPayment = RecordPayment(students, paymentRepository, payments, settings, clock)
+        val currentMonth = PaymentRequest(
+            0, PaymentConcept.MONTHLY_FEE, YearMonth.of(2007, 5), null, 45000, LocalDate.of(2007, 5, 2), PaymentMethod.CASH,
+        )
+        repeat(3) {
+            withSlots(1) { (slot) ->
+                val student = fixtures.monthlyStudent(slot, startDate = LocalDate.of(2007, 5, 1))
+                val actor = fixtures.user("LEAD_TEACHER")
+
+                val outcomes = runConcurrently(
+                    listOf(
+                        inTransaction { withdraw.withdraw(student, null, actor) },
+                        inTransaction { recordPayment.record(currentMonth.copy(studentId = student), confirmDuplicate = false, recordedBy = actor) },
+                    ),
+                )
+
+                assertOnlyBusinessFailures(outcomes)
+                assertThat(outcomes.first().isSuccess).describedAs("outcomes: %s", outcomes).isTrue()
+                val active = jdbc.queryForObject("SELECT active FROM app_user WHERE id = ?", Boolean::class.java, student)
+                val scheduled = jdbc.queryForObject("SELECT withdrawal_effective_date FROM student WHERE user_id = ?", LocalDate::class.java, student)
+                val payment = jdbc.queryForObject("SELECT count(*) FROM payment WHERE student_id = ?", Int::class.java, student)
+                // A: withdrawn now and the payment refused; B: payment recorded and the withdrawal scheduled. Never both immediate and paid.
+                assertThat(Triple(active, scheduled, payment))
+                    .describedAs("outcomes: %s", outcomes)
+                    .isIn(Triple(false, null, 0), Triple(true, LocalDate.of(2007, 6, 1), 1))
+                // The date is a committed leftover that the job tests must not find due.
+                jdbc.update("UPDATE student SET withdrawal_effective_date = NULL WHERE user_id = ?", student)
             }
         }
     }

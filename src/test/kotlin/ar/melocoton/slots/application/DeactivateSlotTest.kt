@@ -30,10 +30,10 @@ class DeactivateSlotTest {
         val failure = IllegalStateException("boom")
         val deactivate = DeactivateSlot(
             mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
-            mockk(relaxed = true), FailingCompletion(failure), Clock.systemUTC(),
+            mockk(relaxed = true), mockk(relaxed = true), FailingCompletion(failure), Clock.systemUTC(),
         )
 
-        assertThatThrownBy { deactivate.deactivate(42) }.isSameAs(failure)
+        assertThatThrownBy { deactivate.deactivate(42, 1) }.isSameAs(failure)
 
         assertThat(output.out).contains("Slot 42", "WARN")
     }

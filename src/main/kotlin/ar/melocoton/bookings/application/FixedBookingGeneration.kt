@@ -15,11 +15,16 @@ import java.time.LocalDateTime
  */
 internal class FixedBookingGeneration(private val bookings: BookingRepository) {
 
-    /** Creates the missing fixed bookings and returns how many; running it again creates none. */
+    /**
+     * Creates the missing fixed bookings and returns how many; running it again creates none. A student with a
+     * scheduled withdrawal gets none from the effective date on (DI-187).
+     */
     fun generate(student: Student, slot: Slot, now: LocalDateTime, windowEnd: LocalDate): Int {
         val monthlyStartDate = checkNotNull(student.monthlyStartDate) { "A student with a fixed slot is monthly" }
-        val existing = bookings.existingStudentBookings(student.userId, slot.id, now.toLocalDate(), windowEnd)
-        val dates = fixedBookingDates(slot.dayOfWeek, slot.startTime, monthlyStartDate, now, windowEnd, existing)
+        val end = student.lastLessonDate?.let { minOf(it, windowEnd) } ?: windowEnd
+        if (end < now.toLocalDate()) return 0
+        val existing = bookings.existingStudentBookings(student.userId, slot.id, now.toLocalDate(), end)
+        val dates = fixedBookingDates(slot.dayOfWeek, slot.startTime, monthlyStartDate, now, end, existing)
         return bookings.insertFixedIfAbsent(student.userId, slot.id, dates)
     }
 }

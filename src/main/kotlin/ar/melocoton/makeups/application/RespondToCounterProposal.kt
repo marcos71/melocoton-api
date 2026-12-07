@@ -57,7 +57,9 @@ class RespondToCounterProposal(
         val target = TargetLesson(
             slot.id, slot.dayOfWeek, slot.active, lesson.date, slot.startTime, slot.endTime, bookings.occupancyOn(slot.id, lesson.date),
         )
-        val valid = isValidTarget(target, busyDates.between(student, lesson.date, lesson.date, now), horizonEnd = null, now)
+        val valid = isValidTarget(
+            target, busyDates.between(student, lesson.date, lesson.date, now), horizonEnd = null, lastLessonDate = student.lastLessonDate, now,
+        )
 
         val approved = request.accept(valid, by = studentId, at = clock.instant(), now = now)
         val booking = if (approved) {

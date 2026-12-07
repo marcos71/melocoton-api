@@ -2,6 +2,7 @@ package ar.melocoton.slots.infrastructure.persistence
 
 import ar.melocoton.bookings.domain.BookingStatus
 import ar.melocoton.bookings.domain.BookingType
+import ar.melocoton.slots.application.port.AffectedFixedStudent
 import ar.melocoton.slots.application.port.AffectedLesson
 import ar.melocoton.slots.application.port.AffectedStudent
 import ar.melocoton.slots.application.port.SlotDeactivationQueries
@@ -18,8 +19,9 @@ class SlotDeactivationQueriesJdbc(private val jdbc: JdbcTemplate) : SlotDeactiva
 
     override fun findImpact(slotId: Long, fromDate: LocalDate): SlotDeactivationRows {
         val fixedStudents = jdbc.query(
-            "$STUDENT_SELECT JOIN student s ON s.user_id = u.id WHERE s.fixed_slot_id = ? ORDER BY lower(u.name), u.id",
-            STUDENT_ROW,
+            """SELECT u.id, u.name, u.phone, s.withdrawal_effective_date FROM app_user u JOIN student s ON s.user_id = u.id
+               WHERE s.fixed_slot_id = ? ORDER BY lower(u.name), u.id""",
+            FIXED_STUDENT_ROW,
             slotId,
         )
         val fixedBookingCount = jdbc.queryForObject(
@@ -59,12 +61,13 @@ class SlotDeactivationQueriesJdbc(private val jdbc: JdbcTemplate) : SlotDeactiva
     ).filter { it.lessonDate >= fromDate }
 
     private companion object {
-        const val STUDENT_SELECT = "SELECT u.id, u.name, u.phone FROM app_user u"
         const val LESSON_SELECT = "SELECT u.id, u.name, u.phone"
 
         fun ResultSet.affectedStudent() = AffectedStudent(getLong("id"), getString("name"), getString("phone"))
 
-        val STUDENT_ROW = RowMapper { rs, _ -> rs.affectedStudent() }
+        val FIXED_STUDENT_ROW = RowMapper { rs, _ ->
+            AffectedFixedStudent(rs.affectedStudent(), rs.getObject("withdrawal_effective_date", LocalDate::class.java))
+        }
 
         val LESSON_ROW = RowMapper { rs, _ -> AffectedLesson(rs.affectedStudent(), rs.getObject("lesson_date", LocalDate::class.java)) }
     }

@@ -35,7 +35,7 @@ class StudentRepositoryJpa(
     }
 
     private fun readStudent(id: Long): Student? = jdbc.query(
-        """SELECT s.user_id, s.enrollment_type, s.fixed_slot_id, s.monthly_start_date, u.active
+        """SELECT s.user_id, s.enrollment_type, s.fixed_slot_id, s.monthly_start_date, s.withdrawal_effective_date, u.active
            FROM student s JOIN app_user u ON u.id = s.user_id
            WHERE s.user_id = ?""",
         { rs, _ ->
@@ -45,6 +45,7 @@ class StudentRepositoryJpa(
                 fixedSlotId = rs.getLong("fixed_slot_id").takeUnless { rs.wasNull() },
                 monthlyStartDate = rs.getObject("monthly_start_date", LocalDate::class.java),
                 active = rs.getBoolean("active"),
+                withdrawalEffectiveDate = rs.getObject("withdrawal_effective_date", LocalDate::class.java),
             )
         },
         id,
@@ -56,8 +57,9 @@ class StudentRepositoryJpa(
 
     override fun save(student: Student) {
         jdbc.update(
-            "UPDATE student SET enrollment_type = ?, fixed_slot_id = ?, monthly_start_date = ? WHERE user_id = ?",
-            student.enrollmentType.name, student.fixedSlotId, student.monthlyStartDate, student.userId,
+            """UPDATE student SET enrollment_type = ?, fixed_slot_id = ?, monthly_start_date = ?, withdrawal_effective_date = ?
+               WHERE user_id = ?""",
+            student.enrollmentType.name, student.fixedSlotId, student.monthlyStartDate, student.withdrawalEffectiveDate, student.userId,
         )
         jdbc.update("UPDATE app_user SET active = ? WHERE id = ?", student.active, student.userId)
     }
@@ -92,5 +94,13 @@ class StudentRepositoryJpa(
            WHERE u.active AND sl.active AND s.enrollment_type = 'MONTHLY'
            ORDER BY s.user_id""",
         { rs, _ -> rs.getLong("user_id") },
+    )
+
+    override fun findIdsWithWithdrawalDue(today: LocalDate): List<Long> = jdbc.query(
+        """SELECT s.user_id FROM student s JOIN app_user u ON u.id = s.user_id
+           WHERE u.active AND s.withdrawal_effective_date <= ?
+           ORDER BY s.user_id""",
+        { rs, _ -> rs.getLong("user_id") },
+        today,
     )
 }
