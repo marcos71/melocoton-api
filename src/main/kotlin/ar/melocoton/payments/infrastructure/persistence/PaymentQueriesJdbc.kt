@@ -13,6 +13,7 @@ import ar.melocoton.payments.domain.MonthlyFeeAccount
 import ar.melocoton.payments.domain.MonthlySpan
 import ar.melocoton.payments.domain.PaymentConcept
 import ar.melocoton.payments.domain.PaymentMethod
+import ar.melocoton.payments.domain.monthlySpansOf
 import ar.melocoton.students.domain.EnrollmentType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowCallbackHandler
@@ -27,7 +28,7 @@ import java.time.YearMonth
 /**
  * Adapter of [PaymentQueries]. It reads `student`, `app_user`, `booking` and `slot` read-only for the names
  * and dates a screen shows: coupling to those schemas, accepted for composed reads (DI-60).
- * The paid months of all the payers are read in one query, never one per student.
+ * The paid months and the closed spans of all the payers are read in one query each, never one per student.
  */
 @Repository
 class PaymentQueriesJdbc(private val jdbc: JdbcTemplate) : PaymentQueries {
@@ -42,6 +43,12 @@ class PaymentQueriesJdbc(private val jdbc: JdbcTemplate) : PaymentQueries {
             "WHERE s.enrollment_type = '${EnrollmentType.MONTHLY.name}' AND s.user_id IN (${placeholders(studentIds.size)})",
             studentIds.toList(),
         )
+    }
+
+    override fun findActivePayers(studentIds: Collection<Long>?): List<Payer> = when {
+        studentIds == null -> queryPayers("WHERE u.active", emptyList())
+        studentIds.isEmpty() -> emptyList()
+        else -> queryPayers("WHERE u.active AND s.user_id IN (${placeholders(studentIds.size)})", studentIds.toList())
     }
 
     override fun findDropInBookings(studentId: Long): List<DropInBookingPayment> = jdbc.query(
@@ -98,8 +105,30 @@ class PaymentQueriesJdbc(private val jdbc: JdbcTemplate) : PaymentQueries {
             *args.toTypedArray(),
         )
         if (rows.isEmpty()) return emptyList()
-        val paidByStudent = findPaidMonths(rows.map { it.studentId })
-        return rows.map { it.toPayer(paidByStudent[it.studentId].orEmpty()) }
+        val studentIds = rows.map { it.studentId }
+        val paidByStudent = findPaidMonths(studentIds)
+        val closedSpansByStudent = findClosedSpans(studentIds)
+        return rows.map { it.toPayer(paidByStudent[it.studentId].orEmpty(), closedSpansByStudent[it.studentId].orEmpty()) }
+    }
+
+    /** The spans each student has closed, kept in the audit (DI-111), oldest first. */
+    private fun findClosedSpans(studentIds: List<Long>): Map<Long, List<MonthlySpan>> {
+        val spans = mutableMapOf<Long, MutableList<MonthlySpan>>()
+        jdbc.query(
+            """SELECT student_id, closed_span_start, closed_span_end FROM student_audit
+               WHERE closed_span_start IS NOT NULL AND student_id IN (${placeholders(studentIds.size)})
+               ORDER BY closed_span_start""",
+            RowCallbackHandler { rs ->
+                spans.getOrPut(rs.getLong("student_id")) { mutableListOf() }.add(
+                    MonthlySpan(
+                        start = rs.getObject("closed_span_start", LocalDate::class.java),
+                        end = rs.getObject("closed_span_end", LocalDate::class.java),
+                    ),
+                )
+            },
+            *studentIds.toTypedArray(),
+        )
+        return spans
     }
 
     private fun findPaidMonths(studentIds: List<Long>): Map<Long, Set<YearMonth>> {
@@ -153,14 +182,13 @@ class PaymentQueriesJdbc(private val jdbc: JdbcTemplate) : PaymentQueries {
         val enrollmentType: EnrollmentType,
         val monthlyStartDate: LocalDate?,
     ) {
-        fun toPayer(paidPeriods: Set<YearMonth>) = Payer(
+        fun toPayer(paidPeriods: Set<YearMonth>, closedSpans: List<MonthlySpan>) = Payer(
             studentId = studentId,
             name = name,
             active = active,
             enrollmentType = enrollmentType,
             account = MonthlyFeeAccount(
-                // Iteration 7 builds the spans from student_audit (DI-111); until then one open span.
-                spans = monthlyStartDate?.let { listOf(MonthlySpan(it, null)) }.orEmpty(),
+                spans = monthlySpansOf(closedSpans, active, enrollmentType == EnrollmentType.MONTHLY, monthlyStartDate),
                 paidPeriods = paidPeriods,
             ),
         )

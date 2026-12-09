@@ -26,14 +26,37 @@ data class StudentFilter(
  */
 class Student(
     val userId: Long,
-    val enrollmentType: EnrollmentType,
+    enrollmentType: EnrollmentType,
     fixedSlotId: Long?,
-    val monthlyStartDate: LocalDate?,
+    monthlyStartDate: LocalDate?,
     /** The account state (`app_user.active`); a new student is active. */
-    val active: Boolean = true,
+    active: Boolean = true,
+    /** The 1st of the month the student leaves, when the withdrawal is scheduled (DI-187); null otherwise. */
+    withdrawalEffectiveDate: LocalDate? = null,
 ) {
+    var enrollmentType: EnrollmentType = enrollmentType
+        private set
     var fixedSlotId: Long? = fixedSlotId
         private set
+    var monthlyStartDate: LocalDate? = monthlyStartDate
+        private set
+
+    /** The account state (`app_user.active`). */
+    var active: Boolean = active
+        private set
+
+    /**
+     * DI-187: while set, the student is still active and keeps the slot. The blocking guards fail with
+     * [WithdrawalScheduled] whatever today is: before the date it is the schedule, from the date on it is the
+     * withdrawal itself. Only [isWithdrawalDue] and [cancelScheduledWithdrawal] need `today`, which they get as a
+     * parameter: the domain never reads the clock.
+     */
+    var withdrawalEffectiveDate: LocalDate? = withdrawalEffectiveDate
+        private set
+
+    /** The last day the student attends; null when no withdrawal is scheduled. */
+    val lastLessonDate: LocalDate?
+        get() = lastLessonDate(withdrawalEffectiveDate)
 
     init {
         when (enrollmentType) {
@@ -42,6 +65,9 @@ class Student(
                 require(monthlyStartDate == null) { "A drop-in student has no monthly start date" }
                 require(fixedSlotId == null) { "A drop-in student has no fixed slot" }
             }
+        }
+        require(withdrawalEffectiveDate == null || enrollmentType == EnrollmentType.MONTHLY) {
+            "Only a monthly student has a scheduled withdrawal"
         }
     }
 
@@ -54,12 +80,14 @@ class Student(
      *
      * @throws EnrollmentTypeMismatch the student is drop-in
      * @throws StudentInactive the student is inactive
+     * @throws WithdrawalScheduled the withdrawal is scheduled (DI-187)
      */
     fun requireCanHaveFixedSlot() {
         if (enrollmentType != EnrollmentType.MONTHLY) {
             throw EnrollmentTypeMismatch("Solo un alumno mensual tiene turno fijo.")
         }
         requireActive()
+        requireNotScheduled(withdrawalEffectiveDate)
     }
 
     /**
@@ -105,6 +133,173 @@ class Student(
         fixedSlotId = slotId
         return previous
     }
+
+    /**
+     * Withdraws the student (RN-09, DI-68): inactive and without a fixed slot; the type and the start date stay.
+     * Returns the monthly span this closes (DI-111), null when the student was not monthly or had not started yet.
+     *
+     * @throws StudentAlreadyInactive the student is already inactive
+     * @throws WithdrawalScheduled the withdrawal is already scheduled (DI-187)
+     */
+    fun withdraw(today: LocalDate): ClosedMonthlySpan? {
+        requireNotWithdrawn(active)
+        requireNotScheduled(withdrawalEffectiveDate)
+        val closedSpan = monthlySpanClosedOn(today)
+        active = false
+        fixedSlotId = null
+        return closedSpan
+    }
+
+    /**
+     * Schedules the withdrawal for [effectiveDate], the 1st of next month (DI-187): the student stays active and
+     * keeps the slot until [applyScheduledWithdrawal]. The caller computed the date with [withdrawalEffectiveDate].
+     *
+     * @throws StudentAlreadyInactive the student is already inactive
+     * @throws WithdrawalScheduled a withdrawal is already scheduled
+     */
+    fun scheduleWithdrawal(effectiveDate: LocalDate) {
+        requireNotWithdrawn(active)
+        requireNotScheduled(withdrawalEffectiveDate)
+        require(enrollmentType == EnrollmentType.MONTHLY) { "Only a monthly student has a scheduled withdrawal" }
+        withdrawalEffectiveDate = effectiveDate
+    }
+
+    /**
+     * Applies the scheduled withdrawal (RN-21, DI-187): inactive and without a fixed slot. The span it closes ends the
+     * day before the effective date, so a late run of the job gives the same result; applied earlier (DI-191, the slot
+     * is deactivated), it ends the day before [today]. Returns that span, null when empty.
+     */
+    fun applyScheduledWithdrawal(today: LocalDate): ClosedMonthlySpan? {
+        val effectiveDate = checkNotNull(withdrawalEffectiveDate) { "No withdrawal is scheduled" }
+        check(active) { "The student is already inactive" }
+        val closedSpan = monthlySpanClosedOn(minOf(today, effectiveDate))
+        active = false
+        fixedSlotId = null
+        withdrawalEffectiveDate = null
+        return closedSpan
+    }
+
+    /**
+     * The lead teacher undoes the scheduled withdrawal (DI-187). On or after the effective date the withdrawal is
+     * already in effect (RN-21), even if the job has not run yet.
+     *
+     * @throws WithdrawalNotScheduled the student is inactive, has no scheduled withdrawal or it is already in effect
+     */
+    fun cancelScheduledWithdrawal(today: LocalDate) {
+        if (!active || withdrawalEffectiveDate == null || isWithdrawalDue(today)) throw WithdrawalNotScheduled()
+        withdrawalEffectiveDate = null
+    }
+
+    /** True when the scheduled withdrawal must be applied by [today] (RN-21). */
+    fun isWithdrawalDue(today: LocalDate): Boolean = active && withdrawalEffectiveDate?.let { today >= it } == true
+
+    /**
+     * Reactivates the student as [to] (CU-02 M3, DI-68). No debt check: debts from closed spans block
+     * the assignment of slots and bookings later, not the reactivation (DI-110).
+     *
+     * @throws StudentAlreadyActive the student is already active
+     */
+    fun reactivate(to: EnrollmentType, today: LocalDate) {
+        if (active) throw StudentAlreadyActive()
+        active = true
+        enrollmentType = to
+        monthlyStartDate = startDateFor(to, today)
+        fixedSlotId = null
+    }
+
+    /**
+     * Changes the enrollment type (RF-05, D-26). Going to drop-in clears the fixed slot and closes the monthly span
+     * (DI-111); going to monthly starts a new span today (DI-178). Returns the closed span, null when there is none.
+     *
+     * @throws StudentInactive the student is inactive
+     * @throws EnrollmentTypeUnchanged [to] is the current type
+     * @throws WithdrawalScheduled the withdrawal is scheduled (DI-187)
+     */
+    fun changeEnrollmentType(to: EnrollmentType, today: LocalDate): ClosedMonthlySpan? {
+        requireCanChangeEnrollmentType(enrollmentType, active, to, withdrawalEffectiveDate)
+        val closedSpan = monthlySpanClosedOn(today)
+        enrollmentType = to
+        monthlyStartDate = startDateFor(to, today)
+        fixedSlotId = null
+        return closedSpan
+    }
+
+    /**
+     * The fixed slot was deactivated (D-26): the student stays monthly without a fixed slot. A student with a scheduled
+     * withdrawal leaves at once instead (DI-191): the schedule was for the slot they no longer have.
+     */
+    fun releaseFixedSlot(today: LocalDate): FixedSlotRelease {
+        if (withdrawalEffectiveDate != null) return FixedSlotRelease.Withdrawn(applyScheduledWithdrawal(today))
+        fixedSlotId = null
+        return FixedSlotRelease.SlotOnly
+    }
+
+    /**
+     * Only an active monthly student with a fixed slot asks for the withdrawal (RF-20).
+     *
+     * @throws StudentInactive the student is inactive
+     * @throws NotMonthlyWithFixedSlot the student is drop-in or has no fixed slot
+     * @throws WithdrawalScheduled the withdrawal is already scheduled (DI-187)
+     */
+    fun requireCanRequestWithdrawal() {
+        requireActive()
+        requireNotScheduled(withdrawalEffectiveDate)
+        if (!isMonthlyWithFixedSlot()) throw NotMonthlyWithFixedSlot()
+    }
+
+    /** True when [requireCanRequestWithdrawal] would pass: the screen shows the button only then (RF-20). */
+    fun canRequestWithdrawal(): Boolean = active && withdrawalEffectiveDate == null && isMonthlyWithFixedSlot()
+
+    private fun isMonthlyWithFixedSlot() = enrollmentType == EnrollmentType.MONTHLY && fixedSlotId != null
+
+    /** The span that ends the day before [today], or null when the student is not monthly or the span would be empty. */
+    private fun monthlySpanClosedOn(today: LocalDate): ClosedMonthlySpan? {
+        val start = monthlyStartDate ?: return null
+        val end = today.minusDays(1)
+        return if (end >= start) ClosedMonthlySpan(start, end) else null
+    }
+
+    private fun startDateFor(type: EnrollmentType, today: LocalDate): LocalDate? =
+        if (type == EnrollmentType.MONTHLY) today else null
+}
+
+/** A monthly span that has ended, both days included (DI-111). Students cannot use the payments domain, so it has its own type. */
+data class ClosedMonthlySpan(val start: LocalDate, val end: LocalDate)
+
+/** What releasing a fixed slot did to the student (D-26, DI-191). */
+sealed interface FixedSlotRelease {
+    /** Only the slot was cleared: the student stays active and monthly. */
+    data object SlotOnly : FixedSlotRelease
+
+    /** The scheduled withdrawal was applied; [closedSpan] is null when the span is empty. */
+    data class Withdrawn(val closedSpan: ClosedMonthlySpan?) : FixedSlotRelease
+}
+
+/**
+ * An active student can be withdrawn (RF-21). For callers that hold a read profile, not a [Student].
+ *
+ * @throws StudentAlreadyInactive the student is inactive
+ */
+fun requireNotWithdrawn(active: Boolean) {
+    if (!active) throw StudentAlreadyInactive()
+}
+
+/**
+ * An active student can change to another enrollment type (RF-05, D-26). For callers that hold a read profile.
+ *
+ * @throws StudentInactive the student is inactive
+ * @throws EnrollmentTypeUnchanged [to] is the current type
+ * @throws WithdrawalScheduled the withdrawal is scheduled (DI-187)
+ */
+fun requireCanChangeEnrollmentType(
+    current: EnrollmentType,
+    active: Boolean,
+    to: EnrollmentType,
+    withdrawalEffectiveDate: LocalDate?,
+) {
+    if (!active) throw StudentInactive()
+    requireNotScheduled(withdrawalEffectiveDate)
+    if (to == current) throw EnrollmentTypeUnchanged()
 }
 
 /** RN-03: only a monthly student has a make-up entitlement; a drop-in student has none. */

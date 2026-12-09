@@ -1,6 +1,7 @@
 package ar.melocoton.bookings.application.port
 
 import ar.melocoton.bookings.domain.Booking
+import ar.melocoton.bookings.domain.BookingType
 import ar.melocoton.bookings.domain.CancellationReason
 import ar.melocoton.bookings.domain.ExistingBooking
 import ar.melocoton.bookings.domain.LessonKey
@@ -92,6 +93,25 @@ interface BookingRepository {
      * Idempotent. Returns how many changed.
      */
     fun markUnrecorded(lastClosedDate: LocalDate): Int
+
+    /**
+     * Slots where the student has scheduled bookings with lesson date on or after [fromDate]. Plain read, to know
+     * which slots to lock before [lockScheduledByStudent]. The date filter is coarse: a lesson already started today is
+     * still included, and the domain decides what is left (RF-22).
+     */
+    fun findScheduledSlotIds(studentId: Long, fromDate: LocalDate): Set<Long>
+
+    /** The student's scheduled bookings of the given [types] on or after [fromDate], locked for update, by id (RF-22). */
+    fun lockScheduledByStudent(studentId: Long, fromDate: LocalDate, types: Set<BookingType>): List<Booking>
+
+    /** Students with a scheduled booking in the slot on or after [fromDate]. Plain read, to know which students to lock first (RF-06). */
+    fun findScheduledStudentIds(slotId: Long, fromDate: LocalDate): Set<Long>
+
+    /** The slot's scheduled bookings of the given [types] on or after [fromDate], locked for update, by id (RF-06). */
+    fun lockScheduledBySlot(slotId: Long, fromDate: LocalDate, types: Set<BookingType>): List<Booking>
+
+    /** Writes the state of bookings already loaded in this transaction. */
+    fun saveAll(bookings: Collection<Booking>)
 
     /** The slot of a booking, or null when it does not exist. Plain read, to know which slot to lock. */
     fun findSlotId(bookingId: Long): Long?

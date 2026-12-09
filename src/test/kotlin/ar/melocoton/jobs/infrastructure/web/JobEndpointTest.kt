@@ -52,6 +52,10 @@ class JobEndpointTest(
         bearer?.let { header(HttpHeaders.AUTHORIZATION, "Bearer $it") }
     }
 
+    private fun applyScheduledWithdrawals(bearer: String?) = mvc.post("/api/v1/jobs/apply-scheduled-withdrawals") {
+        bearer?.let { header(HttpHeaders.AUTHORIZATION, "Bearer $it") }
+    }
+
     private fun ResultActionsDsl.isNotAuthenticated() = andExpect {
         status { isUnauthorized() }
         jsonPath("$.error.code") { value("not_authenticated") }
@@ -93,5 +97,21 @@ class JobEndpointTest(
 
         val status = jdbc.queryForObject("SELECT status FROM booking WHERE id = ?", String::class.java, booking)
         assertThat(status).isEqualTo("UNRECORDED")
+    }
+
+    @Test
+    fun `D55_applyScheduledWithdrawalsWithoutTokenIs401`() {
+        applyScheduledWithdrawals(null).isNotAuthenticated()
+        applyScheduledWithdrawals(teacherSessionToken()).isNotAuthenticated()
+    }
+
+    @Test
+    fun `DI187_applyScheduledWithdrawalsReturnsJobRun`() {
+        applyScheduledWithdrawals(serviceToken.serviceToken).andExpect {
+            status { isOk() }
+            jsonPath("$.job") { value("apply-scheduled-withdrawals") }
+            jsonPath("$.affected") { isNumber() }
+            jsonPath("$.ranAt") { value("2026-11-19T15:00:00Z") }
+        }
     }
 }

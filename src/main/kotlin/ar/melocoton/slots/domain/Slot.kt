@@ -97,6 +97,28 @@ class Slot(
         if (otherFixedStudents >= CAPACITY) throw FixedStudentsFull(otherFixedStudents)
     }
 
+    /**
+     * Deactivates the slot (RF-06, D-26); it is never reactivated (DI-65). Deactivating is two steps (DI-179):
+     * the slot goes inactive first, and the completion later releases its students and bookings. An inactive
+     * slot that still has [hasLeftovers] is therefore accepted, so a repeated request finishes the job.
+     *
+     * @param hasLeftovers asked only when the slot is already inactive: fixed students, future bookings or open requests remain
+     * @throws SlotAlreadyInactive the slot is inactive and has nothing left to complete
+     */
+    fun deactivate(hasLeftovers: () -> Boolean) {
+        requireDeactivationPending(hasLeftovers)
+        active = false
+    }
+
+    /**
+     * An active slot, or an inactive one that still has [hasLeftovers], has a deactivation to do or to finish (DI-179).
+     *
+     * @throws SlotAlreadyInactive the slot is inactive and has nothing left to complete
+     */
+    fun requireDeactivationPending(hasLeftovers: () -> Boolean) {
+        if (!active && !hasLeftovers()) throw SlotAlreadyInactive()
+    }
+
     /** @throws SlotNotAcceptingBookings the slot is deactivated */
     fun requireAcceptsBookings() {
         if (!active) throw SlotNotAcceptingBookings()

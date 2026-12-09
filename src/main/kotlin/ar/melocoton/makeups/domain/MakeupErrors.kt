@@ -2,7 +2,8 @@ package ar.melocoton.makeups.domain
 
 import ar.melocoton.shared.domain.BusinessErrorKind
 import ar.melocoton.shared.domain.BusinessRuleViolation
-import java.time.Month
+import ar.melocoton.shared.domain.InArrearsDetails
+import ar.melocoton.shared.domain.inSpanish
 import java.time.YearMonth
 
 /** The absence is not a fixed-booking absence marked as recoverable (RN-13, CU-07 1a). */
@@ -25,9 +26,6 @@ class AbsenceExpired : BusinessRuleViolation(
     message = "Esa ausencia ya no se puede recuperar: pasó el plazo.",
     kind = BusinessErrorKind.CONFLICT,
 )
-
-/** The months the student owes, so the screen can show them (DI-23). */
-data class InArrearsDetails(val owedMonths: List<YearMonth>)
 
 /** The student owes at least one past month (RN-12, CU-07 2a). */
 class InArrears(owedMonths: List<YearMonth>) : BusinessRuleViolation(
@@ -92,12 +90,3 @@ class InvalidRejectionReason : BusinessRuleViolation(
     message = "El motivo del rechazo es obligatorio y tiene hasta $MAX_REJECTION_REASON_LENGTH caracteres.",
     kind = BusinessErrorKind.INVALID,
 )
-
-private val SPANISH_MONTHS = mapOf(
-    Month.JANUARY to "enero", Month.FEBRUARY to "febrero", Month.MARCH to "marzo", Month.APRIL to "abril",
-    Month.MAY to "mayo", Month.JUNE to "junio", Month.JULY to "julio", Month.AUGUST to "agosto",
-    Month.SEPTEMBER to "septiembre", Month.OCTOBER to "octubre", Month.NOVEMBER to "noviembre",
-    Month.DECEMBER to "diciembre",
-)
-
-private fun YearMonth.inSpanish() = "${SPANISH_MONTHS.getValue(month)} $year"

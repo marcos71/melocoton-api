@@ -33,6 +33,9 @@ class StudentEntity(
 
     @Column(name = "monthly_start_date")
     val monthlyStartDate: LocalDate?,
+
+    @Column(name = "withdrawal_effective_date")
+    val withdrawalEffectiveDate: LocalDate? = null,
 ) : Persistable<Long> {
     override fun getId(): Long = userId
 
@@ -44,4 +47,5 @@ fun Student.toEntity() = StudentEntity(
     enrollmentType = enrollmentType,
     fixedSlotId = fixedSlotId,
     monthlyStartDate = monthlyStartDate,
+    withdrawalEffectiveDate = withdrawalEffectiveDate,
 )

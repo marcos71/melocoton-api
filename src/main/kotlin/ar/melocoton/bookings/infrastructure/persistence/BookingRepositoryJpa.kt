@@ -173,6 +173,30 @@ class BookingRepositoryJpa(
         entity.toDomain()
     }
 
+    override fun findScheduledSlotIds(studentId: Long, fromDate: LocalDate): Set<Long> =
+        jpa.findSlotIdsOfStudent(studentId, BookingStatus.SCHEDULED, fromDate).toSet()
+
+    override fun lockScheduledByStudent(studentId: Long, fromDate: LocalDate, types: Set<BookingType>): List<Booking> =
+        if (types.isEmpty()) emptyList() else jpa.lockOfStudent(studentId, BookingStatus.SCHEDULED, fromDate, types).map { it.toDomain() }
+
+    override fun findScheduledStudentIds(slotId: Long, fromDate: LocalDate): Set<Long> =
+        jpa.findStudentIdsOfSlot(slotId, BookingStatus.SCHEDULED, fromDate).toSet()
+
+    override fun lockScheduledBySlot(slotId: Long, fromDate: LocalDate, types: Set<BookingType>): List<Booking> =
+        if (types.isEmpty()) emptyList() else jpa.lockOfSlot(slotId, BookingStatus.SCHEDULED, fromDate, types).map { it.toDomain() }
+
+    override fun saveAll(bookings: Collection<Booking>) {
+        bookings.forEach { booking ->
+            val entity = checkNotNull(jpa.findByIdOrNull(booking.id)) { "Booking ${booking.id} disappeared" }
+            entity.status = booking.status
+            entity.cancellationReason = booking.cancellationReason
+            entity.attendanceRecordedBy = booking.attendanceRecordedBy
+            entity.attendanceRecordedAt = booking.attendanceRecordedAt
+            entity.lateCancellation = booking.lateCancellation
+        }
+        jpa.flush()
+    }
+
     override fun findSlotId(bookingId: Long): Long? = jpa.findSlotId(bookingId)
 
     override fun lockById(bookingId: Long): Booking? = jpa.lockById(bookingId)?.toDomain()

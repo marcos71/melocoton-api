@@ -143,6 +143,24 @@ class Booking(
     }
 
     /**
+     * Cancels a scheduled booking on the workshop's side: a withdrawal, an enrollment change, a deactivated
+     * slot or a closure (RF-06, RF-21, RF-22). It always returns the entitlement, so it is never a late
+     * cancellation (RN-08). A started lesson or a booking that is not scheduled stays as it is.
+     *
+     * @param slotStartTime start time of the booking's slot
+     * @param now in the workshop's time zone
+     * @return true when the booking was cancelled and has to be saved
+     */
+    fun cancelFor(reason: CancellationReason, slotStartTime: LocalTime, now: LocalDateTime): Boolean {
+        require(reason in WORKSHOP_SIDE_REASONS) { "$reason is not a reason the workshop cancels for" }
+        if (status != BookingStatus.SCHEDULED || lessonHasStarted(lessonDate, slotStartTime, now)) return false
+        status = BookingStatus.CANCELLED
+        cancellationReason = reason
+        lateCancellation = false
+        return true
+    }
+
+    /**
      * Called on the original absence once its make-up has a result (RN-10, D-37, DI-106). A late Presente
      * reverts a Not recoverable absence to Made up.
      *
@@ -160,6 +178,13 @@ class Booking(
         return true
     }
 }
+
+private val WORKSHOP_SIDE_REASONS = setOf(
+    CancellationReason.WITHDRAWAL,
+    CancellationReason.ENROLLMENT_CHANGE,
+    CancellationReason.SLOT_DEACTIVATED,
+    CancellationReason.WORKSHOP_CLOSURE,
+)
 
 private val RESOLVABLE_ABSENCES = setOf(BookingStatus.ABSENT_RECOVERABLE, BookingStatus.NOT_RECOVERABLE)
 

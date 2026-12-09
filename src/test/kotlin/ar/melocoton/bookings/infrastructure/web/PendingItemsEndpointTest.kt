@@ -72,9 +72,11 @@ class PendingItemsEndpointTest(
         val body = pendingItems(tokenFor(role)).andExpect { status { isOk() } }.andReturn().response.contentAsString
 
         val tree = json.readTree(body)
-        assertThat(tree.propertyNames()).containsExactlyInAnyOrder("total", "unrecordedBookings", "makeupRequests")
+        assertThat(tree.propertyNames()).containsExactlyInAnyOrder("total", "unrecordedBookings", "makeupRequests", "withdrawalRequests")
         assertThat(tree["total"].asInt())
-            .isEqualTo(tree["unrecordedBookings"]["count"].asInt() + tree["makeupRequests"]["count"].asInt())
+            .isEqualTo(
+                tree["unrecordedBookings"]["count"].asInt() + tree["makeupRequests"]["count"].asInt() + tree["withdrawalRequests"]["count"].asInt(),
+            )
         assertThat(tree["unrecordedBookings"].propertyNames()).containsExactlyInAnyOrder("count", "items")
         val item = itemOf(body, bookingId)
         assertThat(item.propertyNames()).containsExactlyInAnyOrder(
@@ -97,5 +99,41 @@ class PendingItemsEndpointTest(
     @Test
     fun `DI94_withoutTokenIs401`() {
         pendingItems(null).andExpect { status { isUnauthorized() } }
+    }
+
+    private fun withdrawalRequest(studentId: Long, createdAt: String): Long = jdbc.queryForObject(
+        """INSERT INTO withdrawal_request (student_id, status, created_by, created_at, reason)
+           VALUES (?, 'PENDING', ?, ?::timestamptz, 'Me mudo') RETURNING id""",
+        Long::class.javaObjectType, studentId, studentId, createdAt,
+    )!!
+
+    private fun withdrawalItems(body: String): List<JsonNode> = json.readTree(body)["withdrawalRequests"]["items"].values().toList()
+
+    @Test
+    fun `DI96_withdrawalRequestsOldestFirstForTheLeadTeacherOnly`() {
+        val newer = fixtures.monthlyStudent()
+        val older = fixtures.monthlyStudent()
+        val newerRequest = withdrawalRequest(newer, "2026-11-18T15:00:00Z")
+        val olderRequest = withdrawalRequest(older, "2026-11-10T15:00:00Z")
+
+        val body = pendingItems(tokenFor(Role.LEAD_TEACHER)).andExpect { status { isOk() } }.andReturn().response.contentAsString
+
+        val ids = withdrawalItems(body).map { it["id"].asLong() }
+        assertThat(ids).contains(olderRequest, newerRequest)
+        assertThat(ids.indexOf(olderRequest)).isLessThan(ids.indexOf(newerRequest))
+        val item = withdrawalItems(body).single { it["id"].asLong() == olderRequest }
+        assertThat(item["studentId"].asLong()).isEqualTo(older)
+        assertThat(item["reason"].asString()).isEqualTo("Me mudo")
+        assertThat(json.readTree(body)["withdrawalRequests"]["count"].asInt()).isEqualTo(ids.size)
+    }
+
+    @Test
+    fun `DI96_assistantTeacherSeesNoWithdrawals`() {
+        withdrawalRequest(fixtures.monthlyStudent(), "2026-11-18T15:00:00Z")
+
+        val body = pendingItems(tokenFor(Role.ASSISTANT_TEACHER)).andExpect { status { isOk() } }.andReturn().response.contentAsString
+
+        assertThat(withdrawalItems(body)).isEmpty()
+        assertThat(json.readTree(body)["withdrawalRequests"]["count"].asInt()).isZero()
     }
 }

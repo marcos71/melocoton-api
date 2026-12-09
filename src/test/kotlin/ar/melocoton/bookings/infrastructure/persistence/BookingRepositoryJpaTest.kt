@@ -2,6 +2,8 @@ package ar.melocoton.bookings.infrastructure.persistence
 
 import ar.melocoton.bookings.application.port.BookingRepository
 import ar.melocoton.bookings.domain.AttendanceMark
+import ar.melocoton.bookings.domain.BookingType
+import ar.melocoton.bookings.domain.CancellationReason
 import ar.melocoton.schema.SchemaFixtures
 import ar.melocoton.slots.domain.Slot
 import org.assertj.core.api.Assertions.assertThat
@@ -141,5 +143,52 @@ class BookingRepositoryJpaTest(
         assertThat(bookings.findRecoverableAbsences(student).map { it.id }).containsExactly(absenceId)
         assertThat(bookings.activeLessonDates(student, LocalDate.of(2001, 3, 1), LocalDate.of(2001, 4, 30)))
             .containsExactly(LocalDate.of(2001, 4, 12))
+    }
+
+    // ---- iteration 7a: locking the future bookings of a student or a slot ----
+
+    @Test
+    fun `RF22_lockScheduledByStudentReturnsOnlyScheduledOfTheGivenTypes`() {
+        val slot = fixtures.slot()
+        val student = fixtures.monthlyStudent(slot)
+        val fixed = fixtures.booking(student, slot, date = LocalDate.of(2001, 3, 5))
+        fixtures.booking(student, slot, type = "DROP_IN", date = LocalDate.of(2001, 3, 12))
+        fixtures.booking(student, slot, status = "PRESENT", date = LocalDate.of(2001, 3, 19))
+        fixtures.booking(student, slot, status = "CANCELLED", cancellationReason = "STUDENT", date = LocalDate.of(2001, 3, 26))
+        fixtures.booking(student, slot, date = LocalDate.of(2001, 2, 26))
+
+        val locked = bookings.lockScheduledByStudent(student, LocalDate.of(2001, 3, 1), setOf(BookingType.FIXED))
+
+        assertThat(locked.map { it.id }).containsExactly(fixed)
+        assertThat(bookings.findScheduledSlotIds(student, LocalDate.of(2001, 3, 1))).containsExactly(slot)
+    }
+
+    @Test
+    fun `RF06_lockScheduledBySlotReturnsTheFutureBookingsOfEveryStudentOrderedById`() {
+        val slot = fixtures.slot()
+        val first = fixtures.monthlyStudent(slot)
+        val second = fixtures.dropInStudent()
+        val firstBooking = fixtures.booking(first, slot, date = LocalDate.of(2001, 3, 5))
+        val secondBooking = fixtures.booking(second, slot, type = "DROP_IN", date = LocalDate.of(2001, 3, 5))
+        fixtures.booking(first, slot, date = LocalDate.of(2001, 2, 26))
+
+        val locked = bookings.lockScheduledBySlot(slot, LocalDate.of(2001, 3, 1), setOf(BookingType.FIXED, BookingType.DROP_IN))
+
+        assertThat(locked.map { it.id }).containsExactly(firstBooking, secondBooking)
+        assertThat(bookings.findScheduledStudentIds(slot, LocalDate.of(2001, 3, 1))).containsExactlyInAnyOrder(first, second)
+    }
+
+    @Test
+    fun `RF22_saveAllWritesTheCancellation`() {
+        val slot = fixtures.slot()
+        val id = fixtures.booking(fixtures.monthlyStudent(slot), slot, date = LocalDate.of(2001, 3, 5))
+        val booking = bookings.lockScheduledBySlot(slot, LocalDate.of(2001, 3, 1), setOf(BookingType.FIXED)).single()
+
+        booking.cancelFor(CancellationReason.SLOT_DEACTIVATED, LocalTime.of(18, 0), LocalDateTime.of(2001, 3, 1, 9, 0))
+        bookings.saveAll(listOf(booking))
+
+        assertThat(statusOf(id)).isEqualTo("CANCELLED")
+        assertThat(jdbc.queryForObject("SELECT cancellation_reason FROM booking WHERE id = ?", String::class.java, id))
+            .isEqualTo("SLOT_DEACTIVATED")
     }
 }

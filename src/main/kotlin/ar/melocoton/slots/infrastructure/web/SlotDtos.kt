@@ -1,6 +1,11 @@
 package ar.melocoton.slots.infrastructure.web
 
+import ar.melocoton.slots.application.SlotDeactivation
+import ar.melocoton.slots.application.SlotDeactivationImpact
 import ar.melocoton.slots.application.SlotOverview
+import ar.melocoton.slots.application.port.AffectedFixedStudent
+import ar.melocoton.slots.application.port.AffectedLesson
+import ar.melocoton.slots.application.port.AffectedStudent
 import ar.melocoton.slots.domain.LessonOccupancy
 import ar.melocoton.slots.domain.Slot
 import io.swagger.v3.oas.annotations.media.Schema
@@ -94,4 +99,78 @@ fun SlotOverview.toResponse() = SlotItemResponse(
     upcomingOverbookedLessons = overbookedLessons.map { it.toResponse() },
     scheduleEditable = scheduleEditable,
     fixedStudents = fixedStudents,
+)
+
+/** A student a deactivation reaches, with the phone to warn them (RN-17 4c). */
+data class AffectedStudentResponse(val id: Long, val name: String, val phone: String)
+
+/** A fixed student of the slot and the date their scheduled withdrawal takes effect, if any (DI-187, DI-191), and whether they have a pending withdrawal request (DI-190, DI-194). */
+data class AffectedFixedStudentResponse(
+    val id: Long,
+    val name: String,
+    val phone: String,
+    @field:Schema(type = "string", format = "date", description = "The 1st of the month the student's scheduled withdrawal takes effect (DI-187); deactivating the slot applies it now (DI-191). Null when none is scheduled")
+    val withdrawalEffectiveDate: LocalDate?,
+    @field:Schema(description = "Whether the student has a pending withdrawal request; deactivating the slot closes it (DI-190, DI-194)")
+    val pendingWithdrawalRequest: Boolean,
+)
+
+/** A student and the lesson date they lose. */
+data class AffectedLessonResponse(
+    val student: AffectedStudentResponse,
+    @field:Schema(type = "string", format = "date")
+    val lessonDate: LocalDate,
+)
+
+/** What deactivating a slot reaches (CU-03 E2, RF-06, DI-180). */
+data class SlotDeactivationImpactResponse(
+    val slot: SlotResponse,
+    @field:Schema(description = "Students whose fixed slot is this one: they stay monthly without a fixed slot, except those with a scheduled withdrawal, who leave now (DI-191)")
+    val fixedStudents: List<AffectedFixedStudentResponse>,
+    @field:Schema(description = "Scheduled fixed bookings of lessons that have not started")
+    val fixedBookings: Int,
+    val makeupBookings: List<AffectedLessonResponse>,
+    @field:Schema(description = "Drop-in bookings are cancelled too; the payment is untouched (DI-180)")
+    val dropInBookings: List<AffectedLessonResponse>,
+    @field:Schema(description = "Open make-up requests whose lesson would be in this slot")
+    val openRequests: List<AffectedLessonResponse>,
+)
+
+/** What the deactivation released and cancelled. */
+data class SlotDeactivationResponse(
+    val slot: SlotResponse,
+    val releasedStudents: Int,
+    val fixedBookings: Int,
+    val dropInBookings: Int,
+    val makeupBookings: Int,
+    val makeupRequests: Int,
+    @field:Schema(description = "Pending withdrawal requests of the released students that were closed (DI-190)")
+    val closedWithdrawalRequests: Int,
+)
+
+private fun AffectedStudent.toResponse() = AffectedStudentResponse(id, name, phone)
+
+private fun AffectedFixedStudent.toResponse() = AffectedFixedStudentResponse(
+    student.id, student.name, student.phone, withdrawalEffectiveDate, pendingWithdrawalRequest,
+)
+
+private fun AffectedLesson.toResponse() = AffectedLessonResponse(student.toResponse(), lessonDate)
+
+fun SlotDeactivationImpact.toResponse() = SlotDeactivationImpactResponse(
+    slot = slot.toResponse(),
+    fixedStudents = rows.fixedStudents.map { it.toResponse() },
+    fixedBookings = rows.fixedBookingCount,
+    makeupBookings = rows.makeupBookings.map { it.toResponse() },
+    dropInBookings = rows.dropInBookings.map { it.toResponse() },
+    openRequests = rows.openRequests.map { it.toResponse() },
+)
+
+fun SlotDeactivation.toResponse() = SlotDeactivationResponse(
+    slot = slot.toResponse(),
+    releasedStudents = releasedStudents,
+    fixedBookings = fixedBookings,
+    dropInBookings = dropInBookings,
+    makeupBookings = makeupBookings,
+    makeupRequests = makeupRequests,
+    closedWithdrawalRequests = closedWithdrawalRequests,
 )

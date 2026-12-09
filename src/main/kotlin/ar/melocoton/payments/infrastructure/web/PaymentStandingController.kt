@@ -26,7 +26,7 @@ class PaymentStandingController(private val listPaymentStandings: ListPaymentSta
     @Operation(
         operationId = "listPaymentStandings",
         summary = "The standing of the active monthly students, by name (CU-17 2b, RN-12, DI-120)",
-        description = "Drop-in and inactive students have no standing and are not listed (DI-121, DI-122). " +
+        description = "Inactive students are not listed (DI-122); a drop-in student is listed only with debt from a closed span (DI-174). " +
             "standing and studentId narrow the list when sent.",
     )
     @ApiResponses(

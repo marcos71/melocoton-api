@@ -1,5 +1,6 @@
 package ar.melocoton.makeups.domain
 
+import ar.melocoton.shared.domain.InArrearsDetails
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy

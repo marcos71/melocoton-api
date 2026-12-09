@@ -15,6 +15,8 @@ import ar.melocoton.shared.domain.WorkshopTime
 import ar.melocoton.slots.application.port.SlotRepository
 import ar.melocoton.slots.domain.Slot
 import ar.melocoton.slots.domain.SlotStatusFilter
+import ar.melocoton.students.application.port.StudentRepository
+import ar.melocoton.students.domain.StudentNotFound
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -34,6 +36,7 @@ class GetMakeupRequests(
     private val bookings: BookingRepository,
     private val payments: PaymentQueries,
     private val settings: SettingsRepository,
+    private val students: StudentRepository,
     private val clock: Clock,
 ) {
 
@@ -60,12 +63,14 @@ class GetMakeupRequests(
         if (request.effectiveStatus(now) != MakeupRequestStatus.PENDING) {
             throw MakeupRequestStatusConflict("La solicitud ya no está pendiente.")
         }
+        val lastLessonDate = (students.findById(request.studentId) ?: throw StudentNotFound()).lastLessonDate
         val lastDay = horizonEnd(today, settings.get().makeupHorizonDays)
-        val lessons = bookings.targetLessonsBetween(slots.findAll(SlotStatusFilter.ACTIVE), today, lastDay)
-        val busyDates = bookings.activeLessonDates(request.studentId, today, lastDay)
+        val listEnd = lastLessonDate?.let { minOf(it, lastDay) } ?: lastDay
+        val lessons = bookings.targetLessonsBetween(slots.findAll(SlotStatusFilter.ACTIVE), today, listEnd)
+        val busyDates = bookings.activeLessonDates(request.studentId, today, listEnd)
         return MakeupTargets(
             horizonEnd = lastDay,
-            lessons = validTargets(lessons, busyDates, horizonEnd = null, Slot.CAPACITY, now).map {
+            lessons = validTargets(lessons, busyDates, horizonEnd = null, lastLessonDate = lastLessonDate, Slot.CAPACITY, now).map {
                 MakeupTargetLesson(it.slotId, it.lessonDate, it.startTime, it.endTime, freeSpots(Slot.CAPACITY, it.occupancy))
             },
         )

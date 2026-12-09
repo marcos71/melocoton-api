@@ -34,14 +34,17 @@ fun lessonDates(day: DayOfWeek, from: LocalDate, to: LocalDate): List<LocalDate>
  * the bookings rule where capacity matters.
  *
  * @param studentBusyDates dates where the student already has a SCHEDULED or PRESENT booking.
+ * @param lastLessonDate the last day a student with a scheduled withdrawal attends, null when none is scheduled (DI-187).
+ *   The students domain is not used here: the date comes in as a parameter.
  */
 fun requireValidTarget(
     lesson: TargetLesson,
     studentBusyDates: Set<LocalDate>,
     horizonEnd: LocalDate?,
+    lastLessonDate: LocalDate?,
     now: LocalDateTime,
 ) {
-    targetViolation(lesson, studentBusyDates, horizonEnd, now)?.let { throw it }
+    targetViolation(lesson, studentBusyDates, horizonEnd, lastLessonDate, now)?.let { throw it }
 }
 
 /** True when [requireValidTarget] finds no violation. Capacity is ignored on purpose (DI-142). */
@@ -49,13 +52,15 @@ fun isValidTarget(
     lesson: TargetLesson,
     studentBusyDates: Set<LocalDate>,
     horizonEnd: LocalDate?,
+    lastLessonDate: LocalDate?,
     now: LocalDateTime,
-): Boolean = targetViolation(lesson, studentBusyDates, horizonEnd, now) == null
+): Boolean = targetViolation(lesson, studentBusyDates, horizonEnd, lastLessonDate, now) == null
 
 private fun targetViolation(
     lesson: TargetLesson,
     studentBusyDates: Set<LocalDate>,
     horizonEnd: LocalDate?,
+    lastLessonDate: LocalDate?,
     now: LocalDateTime,
 ): InvalidTarget? = when {
     !lesson.slotActive -> InvalidTarget("Esa clase ya no está disponible.")
@@ -63,6 +68,7 @@ private fun targetViolation(
     lesson.startsAt <= now -> InvalidTarget("Esa clase ya empezó.")
     horizonEnd != null && lesson.lessonDate > horizonEnd ->
         InvalidTarget("Esa clase queda fuera del plazo para recuperar.")
+    lastLessonDate != null && lesson.lessonDate > lastLessonDate -> InvalidTarget("Esa clase es posterior a la fecha de baja.")
     lesson.lessonDate in studentBusyDates -> InvalidTarget("El alumno ya tiene una clase ese día.")
     else -> null
 }
@@ -72,8 +78,9 @@ fun validTargets(
     lessons: List<TargetLesson>,
     studentBusyDates: Set<LocalDate>,
     horizonEnd: LocalDate?,
+    lastLessonDate: LocalDate?,
     capacity: Int,
     now: LocalDateTime,
 ): List<TargetLesson> = lessons
-    .filter { it.occupancy < capacity && isValidTarget(it, studentBusyDates, horizonEnd, now) }
+    .filter { it.occupancy < capacity && isValidTarget(it, studentBusyDates, horizonEnd, lastLessonDate, now) }
     .sortedWith(compareBy({ it.lessonDate }, { it.startTime }))

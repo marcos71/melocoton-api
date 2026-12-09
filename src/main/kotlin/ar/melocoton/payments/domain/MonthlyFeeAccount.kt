@@ -25,9 +25,8 @@ data class PayablePeriod(val period: YearMonth, val owed: Boolean)
 
 /**
  * The monthly fees of one student: when they were a monthly student and which months are paid (RN-12).
- *
- * In iteration 5 the caller passes one open span that starts at the monthly start date. Iteration 7
- * builds the spans from `student_audit` (DI-110, DI-111).
+ * The spans are the closed ones kept in `student_audit`, plus the open one of an active monthly student
+ * (see [monthlySpansOf]); a student without spans has no monthly fees (DI-110, DI-111).
  *
  * Callers ask for the standing through [standingOf] and [payablePeriodsOf], which know who has none.
  */
@@ -51,6 +50,24 @@ data class MonthlyFeeAccount(val spans: List<MonthlySpan>, val paidPeriods: Set<
         val owed = owedMonths(paymentDueDay, today)
         return MonthlyStanding(if (owed.isEmpty()) PaymentStanding.UP_TO_DATE else PaymentStanding.IN_ARREARS, owed)
     }
+
+    /** The months owed from spans that have ended: a debt that outlives the student's monthly stretch (DI-110, DI-175). */
+    fun owedFromClosedSpans(paymentDueDay: Int, today: LocalDate): List<YearMonth> =
+        copy(spans = spans.filter { it.end != null }).owedMonths(paymentDueDay, today)
+
+    /**
+     * A debt from a closed span blocks the assignment of a fixed slot and of drop-in bookings until it is
+     * paid; the debt of the current span does not (DI-110, DI-175).
+     *
+     * @throws DebtFromClosedSpans some month of a closed span is unpaid
+     */
+    fun requireNoDebtFromClosedSpans(paymentDueDay: Int, today: LocalDate) {
+        val owed = owedFromClosedSpans(paymentDueDay, today)
+        if (owed.isNotEmpty()) throw DebtFromClosedSpans(owed)
+    }
+
+    /** Whether the current month is already paid (CU-11 2c). A payment of the month is kept even if the student leaves after it. */
+    fun currentMonthPaid(today: LocalDate): Boolean = YearMonth.from(today) in paidPeriods
 
     /** The owed months plus the current one when it is billable and unpaid, oldest first (DI-127). */
     fun payablePeriods(paymentDueDay: Int, today: LocalDate): List<PayablePeriod> {
@@ -90,16 +107,19 @@ data class MonthlyFeeAccount(val spans: List<MonthlySpan>, val paidPeriods: Set<
 }
 
 /**
- * The standing of a payer, or null when it has none: a drop-in student has no monthly fees (DI-121) and an
- * inactive one has no known end of its span until iteration 7, so charging it would invent debts (DI-122, DI-110).
+ * The spans of a student (DI-111): the [closed] ones from the audit, plus an open one from the start date
+ * when the student is active, monthly and has a start date. A withdrawn or drop-in student has no open span.
  */
-fun MonthlyFeeAccount.standingOf(active: Boolean, monthly: Boolean, paymentDueDay: Int, today: LocalDate): MonthlyStanding? =
-    if (active && monthly) standing(paymentDueDay, today) else null
+fun monthlySpansOf(closed: List<MonthlySpan>, active: Boolean, monthly: Boolean, monthlyStartDate: LocalDate?): List<MonthlySpan> =
+    if (active && monthly && monthlyStartDate != null) closed + MonthlySpan(monthlyStartDate, null) else closed
 
-/** The months a payer can pay now: none for a drop-in or an inactive payer (DI-121, DI-122). */
-fun MonthlyFeeAccount.payablePeriodsOf(
-    active: Boolean,
-    monthly: Boolean,
-    paymentDueDay: Int,
-    today: LocalDate,
-): List<PayablePeriod> = if (active && monthly) payablePeriods(paymentDueDay, today) else emptyList()
+/**
+ * The standing of a payer, or null when it has no spans: a drop-in student who was never monthly has no monthly
+ * fees (DI-121). An inactive student has one from its closed spans (DI-122).
+ */
+fun MonthlyFeeAccount.standingOf(paymentDueDay: Int, today: LocalDate): MonthlyStanding? =
+    if (spans.isEmpty()) null else standing(paymentDueDay, today)
+
+/** The months a payer can pay now: none without spans or when inactive (DI-112, DI-121, DI-122). */
+fun MonthlyFeeAccount.payablePeriodsOf(active: Boolean, paymentDueDay: Int, today: LocalDate): List<PayablePeriod> =
+    if (active && spans.isNotEmpty()) payablePeriods(paymentDueDay, today) else emptyList()

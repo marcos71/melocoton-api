@@ -1,10 +1,14 @@
 package ar.melocoton.students.infrastructure.web
 
+import ar.melocoton.shared.domain.SessionUser
 import ar.melocoton.shared.infrastructure.web.ErrorResponse
+import ar.melocoton.students.application.ChangeEnrollmentType
 import ar.melocoton.students.application.CreateStudent
+import ar.melocoton.students.application.GetEnrollmentChangeImpact
 import ar.melocoton.students.application.GetStudent
 import ar.melocoton.students.application.ListStudentDirectory
 import ar.melocoton.students.application.ListStudents
+import ar.melocoton.students.application.ReactivateStudent
 import ar.melocoton.students.application.UpdateStudent
 import ar.melocoton.students.domain.EnrollmentType
 import ar.melocoton.students.domain.StudentChange
@@ -19,6 +23,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
+import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -40,6 +45,9 @@ class StudentController(
     private val listStudentDirectory: ListStudentDirectory,
     private val getStudent: GetStudent,
     private val updateStudent: UpdateStudent,
+    private val reactivateStudent: ReactivateStudent,
+    private val getEnrollmentChangeImpact: GetEnrollmentChangeImpact,
+    private val changeEnrollmentType: ChangeEnrollmentType,
 ) {
 
     @PostMapping
@@ -67,7 +75,7 @@ class StudentController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "email_already_used",
+            description = "email_already_used: details is EmailAlreadyUsedDetails, with the studentId and studentName, when the account is a student's (DI-59)",
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],
         ),
     )
@@ -129,7 +137,7 @@ class StudentController(
     @Operation(
         operationId = "getStudent",
         summary = "A student's profile with the payment standing of a monthly student (CU-02, DI-46, RN-12)",
-        description = "paymentStanding and owedMonths are null and empty for a drop-in or an inactive student (DI-121, DI-122).",
+        description = "paymentStanding and owedMonths are null and empty only when the student has no monthly span at all; an inactive or drop-in student with closed spans keeps the debt of those spans (DI-111, DI-174).",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "The student"),
@@ -172,4 +180,83 @@ class StudentController(
     )
     fun update(@PathVariable id: Long, @RequestBody request: UpdateStudentRequest): StudentProfileResponse =
         updateStudent.update(id, StudentChange(request.name, request.phone)).toResponse()
+
+    @PostMapping("/{id}/reactivate")
+    @Operation(
+        operationId = "reactivateStudent",
+        summary = "Reactivate an inactive student as MONTHLY or DROP_IN (CU-02 M3, RF-46, DI-68, DI-110)",
+        description = "There is no debt check: the student keeps what they owe, and the debt of their closed spans blocks the fixed slot and drop-in bookings until paid. " +
+            "A MONTHLY student starts today and has no fixed slot.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "The student, active again"),
+        ApiResponse(
+            responseCode = "404",
+            description = "not_found: the id is not a student",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description = "status_conflict: the student is already active",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
+    )
+    fun reactivate(
+        @AuthenticationPrincipal user: SessionUser,
+        @PathVariable id: Long,
+        @RequestBody request: EnrollmentTypeRequest,
+    ): StudentProfileResponse = reactivateStudent.reactivate(id, request.enrollmentType, user.userId).toResponse()
+
+    @GetMapping("/{id}/enrollment-change-impact")
+    @Operation(
+        operationId = "getEnrollmentChangeImpact",
+        summary = "What changing the enrollment type would do (CU-02 M1, RF-05, D-26, DI-136)",
+        description = "To DROP_IN: the fixed slot, the future fixed and make-up bookings and the open request. To MONTHLY: the future drop-in bookings with their prepayment.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "The impact"),
+        ApiResponse(
+            responseCode = "400",
+            description = "validation_error: to is missing or invalid",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description = "not_found: the id is not a student",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description = "status_conflict: the student already has that type. student_inactive. withdrawal_scheduled (DI-187)",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
+    )
+    fun enrollmentChangeImpact(@PathVariable id: Long, @RequestParam to: EnrollmentType): EnrollmentChangeImpactResponse =
+        getEnrollmentChangeImpact.get(id, to).toResponse()
+
+    @PostMapping("/{id}/change-enrollment-type")
+    @Operation(
+        operationId = "changeEnrollmentType",
+        summary = "Change a student's enrollment type (CU-02 M1, RF-05, D-26, DI-136)",
+        description = "To DROP_IN: the fixed slot goes, future fixed and make-up bookings are cancelled with the entitlement returned and the open request closes. " +
+            "To MONTHLY: future drop-in bookings are cancelled; payments stay. A MONTHLY student starts today.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "The student and what was cancelled"),
+        ApiResponse(
+            responseCode = "404",
+            description = "not_found: the id is not a student",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description = "status_conflict: the student already has that type. student_inactive. withdrawal_scheduled (DI-187)",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
+    )
+    fun changeEnrollmentType(
+        @AuthenticationPrincipal user: SessionUser,
+        @PathVariable id: Long,
+        @RequestBody request: EnrollmentTypeRequest,
+    ): EnrollmentChangeResponse = changeEnrollmentType.change(id, request.enrollmentType, user.userId).toResponse()
 }

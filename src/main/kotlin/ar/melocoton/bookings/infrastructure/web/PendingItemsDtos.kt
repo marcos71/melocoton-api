@@ -2,6 +2,7 @@ package ar.melocoton.bookings.infrastructure.web
 
 import ar.melocoton.bookings.application.port.PendingItems
 import ar.melocoton.bookings.application.port.PendingMakeupRequest
+import ar.melocoton.bookings.application.port.PendingWithdrawalRequest
 import ar.melocoton.bookings.application.port.UnrecordedBookingRow
 import ar.melocoton.payments.domain.PaymentStanding
 import io.swagger.v3.oas.annotations.media.Schema
@@ -19,6 +20,23 @@ data class PendingItemsResponse(
     val unrecordedBookings: UnrecordedBookingsGroup,
     @field:Schema(description = "Make-up requests waiting for the lead teacher; always empty for the assistant teacher (DI-154)")
     val makeupRequests: MakeupRequestsGroup,
+    @field:Schema(description = "Withdrawal requests waiting for the lead teacher, oldest first; always empty for the assistant teacher (DI-96)")
+    val withdrawalRequests: WithdrawalRequestsGroup,
+)
+
+data class WithdrawalRequestsGroup(
+    val count: Int,
+    val items: List<PendingWithdrawalRequestItem>,
+)
+
+data class PendingWithdrawalRequestItem(
+    val id: Long,
+    val studentId: Long,
+    val studentName: String,
+    val createdAt: Instant,
+    val reason: String?,
+    @field:Schema(description = "Information only; null when the student has no monthly fee")
+    val paymentStanding: PaymentStanding?,
 )
 
 data class UnrecordedBookingsGroup(
@@ -77,6 +95,16 @@ fun PendingItems.toResponse() = PendingItemsResponse(
     total = total,
     unrecordedBookings = UnrecordedBookingsGroup(unrecordedBookings.size, unrecordedBookings.map { it.toItem() }),
     makeupRequests = MakeupRequestsGroup(makeupRequests.size, makeupRequests.map { it.toItem() }),
+    withdrawalRequests = WithdrawalRequestsGroup(withdrawalRequests.size, withdrawalRequests.map { it.toItem() }),
+)
+
+private fun PendingWithdrawalRequest.toItem() = PendingWithdrawalRequestItem(
+    id = row.id,
+    studentId = row.studentId,
+    studentName = row.studentName,
+    createdAt = row.createdAt,
+    reason = row.reason,
+    paymentStanding = paymentStanding,
 )
 
 private fun UnrecordedBookingRow.toItem() = UnrecordedBookingItem(

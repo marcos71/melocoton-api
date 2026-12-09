@@ -182,4 +182,136 @@ class StudentTest {
         assertThat(hasMakeupEntitlement(EnrollmentType.MONTHLY)).isTrue()
         assertThat(hasMakeupEntitlement(EnrollmentType.DROP_IN)).isFalse()
     }
+
+    // ---- Withdrawal, reactivation and enrollment change (iteration 7a) ----
+
+    private fun monthly(start: LocalDate = LocalDate.of(2026, 9, 1), slot: Long? = 3, active: Boolean = true) =
+        Student(1, EnrollmentType.MONTHLY, fixedSlotId = slot, monthlyStartDate = start, active = active)
+
+    private fun dropIn(active: Boolean = true) =
+        Student(1, EnrollmentType.DROP_IN, fixedSlotId = null, monthlyStartDate = null, active = active)
+
+    @Test
+    fun `RF22_withdrawMakesTheStudentInactiveAndFreesTheSlot`() {
+        val student = monthly()
+
+        student.withdraw(today)
+
+        assertThat(student.active).isFalse()
+        assertThat(student.fixedSlotId).isNull()
+        assertThat(student.enrollmentType).isEqualTo(EnrollmentType.MONTHLY)
+        assertThat(student.monthlyStartDate).isEqualTo(LocalDate.of(2026, 9, 1))
+    }
+
+    @Test
+    fun `DI111_withdrawalClosesTheSpanOnThePreviousDay`() {
+        val span = monthly(start = LocalDate.of(2026, 9, 1)).withdraw(today)
+
+        assertThat(span).isEqualTo(ClosedMonthlySpan(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 11, 18)))
+    }
+
+    @Test
+    fun `DI111_withdrawalBeforeAFutureStartClosesNoSpan`() {
+        assertThat(monthly(start = today).withdraw(today)).isNull()
+        assertThat(monthly(start = today.plusDays(5)).withdraw(today)).isNull()
+        assertThat(dropIn().withdraw(today)).isNull()
+    }
+
+    @Test
+    fun `RF21_withdrawingAnInactiveStudentIsAConflict`() {
+        assertThatThrownBy { monthly(active = false).withdraw(today) }.isInstanceOfSatisfying(StudentAlreadyInactive::class.java) {
+            assertThat(it.code).isEqualTo("status_conflict")
+            assertThat(it.kind).isEqualTo(BusinessErrorKind.CONFLICT)
+        }
+    }
+
+    @Test
+    fun `RF46_reactivateAsMonthlyStartsToday`() {
+        val student = dropIn(active = false)
+
+        student.reactivate(EnrollmentType.MONTHLY, today)
+
+        assertThat(student.active).isTrue()
+        assertThat(student.enrollmentType).isEqualTo(EnrollmentType.MONTHLY)
+        assertThat(student.monthlyStartDate).isEqualTo(today)
+        assertThat(student.fixedSlotId).isNull()
+    }
+
+    @Test
+    fun `RF46_reactivateAsDropInHasNoStartDate`() {
+        val student = monthly(active = false, slot = null)
+
+        student.reactivate(EnrollmentType.DROP_IN, today)
+
+        assertThat(student.enrollmentType).isEqualTo(EnrollmentType.DROP_IN)
+        assertThat(student.monthlyStartDate).isNull()
+    }
+
+    @Test
+    fun `RF46_reactivatingAnActiveStudentIsAConflict`() {
+        assertThatThrownBy { monthly().reactivate(EnrollmentType.MONTHLY, today) }
+            .isInstanceOfSatisfying(StudentAlreadyActive::class.java) { assertThat(it.code).isEqualTo("status_conflict") }
+    }
+
+    @Test
+    fun `RF05_toDropInClosesTheSpanAndClearsTheSlot`() {
+        val student = monthly(start = LocalDate.of(2026, 10, 1))
+
+        val span = student.changeEnrollmentType(EnrollmentType.DROP_IN, today)
+
+        assertThat(span).isEqualTo(ClosedMonthlySpan(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 18)))
+        assertThat(student.enrollmentType).isEqualTo(EnrollmentType.DROP_IN)
+        assertThat(student.fixedSlotId).isNull()
+        assertThat(student.monthlyStartDate).isNull()
+    }
+
+    @Test
+    fun `RF05_toMonthlyStartsToday`() {
+        val student = dropIn()
+
+        val span = student.changeEnrollmentType(EnrollmentType.MONTHLY, today)
+
+        assertThat(span).isNull()
+        assertThat(student.enrollmentType).isEqualTo(EnrollmentType.MONTHLY)
+        assertThat(student.monthlyStartDate).isEqualTo(today)
+    }
+
+    @Test
+    fun `RF05_sameTypeIsAConflict`() {
+        assertThatThrownBy { monthly().changeEnrollmentType(EnrollmentType.MONTHLY, today) }
+            .isInstanceOf(EnrollmentTypeUnchanged::class.java)
+    }
+
+    @Test
+    fun `RF05_anInactiveStudentCannotChangeType`() {
+        assertThatThrownBy { dropIn(active = false).changeEnrollmentType(EnrollmentType.MONTHLY, today) }
+            .isInstanceOf(StudentInactive::class.java)
+    }
+
+    @Test
+    fun `RF06_releaseFixedSlotLeavesTheStudentMonthlyWithoutSlot`() {
+        val student = monthly()
+
+        student.releaseFixedSlot(LocalDate.of(2026, 11, 19))
+
+        assertThat(student.fixedSlotId).isNull()
+        assertThat(student.enrollmentType).isEqualTo(EnrollmentType.MONTHLY)
+        assertThat(student.active).isTrue()
+    }
+
+    @Test
+    fun `RF20_onlyMonthlyWithFixedSlotCanRequest`() {
+        monthly().requireCanRequestWithdrawal()
+        assertThatThrownBy { dropIn().requireCanRequestWithdrawal() }.isInstanceOf(NotMonthlyWithFixedSlot::class.java)
+        assertThatThrownBy { monthly(slot = null).requireCanRequestWithdrawal() }.isInstanceOf(NotMonthlyWithFixedSlot::class.java)
+        assertThatThrownBy { monthly(active = false).requireCanRequestWithdrawal() }.isInstanceOf(StudentInactive::class.java)
+    }
+
+    @Test
+    fun `RF20_canRequestWithdrawalMatchesTheRequirement`() {
+        assertThat(monthly().canRequestWithdrawal()).isTrue()
+        assertThat(dropIn().canRequestWithdrawal()).isFalse()
+        assertThat(monthly(slot = null).canRequestWithdrawal()).isFalse()
+        assertThat(monthly(active = false).canRequestWithdrawal()).isFalse()
+    }
 }

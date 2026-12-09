@@ -152,4 +152,22 @@ class MakeupRequestPersistenceTest(
         assertThat(requests.lockByMakeupBookingId(-1)).isNull()
         assertThat(requests.lockOpenByStudent(student)).isNull()
     }
+
+    @Test
+    fun `RF06_findOpenStudentIdsTargetingUsesTheProposalWhenCounterProposed`() {
+        val otherSlot = fixtures.slot()
+        val pendingStudent = fixtures.monthlyStudent(slot)
+        create(pendingStudent, LocalDate.of(2001, 3, 12), targetSlot = otherSlot)
+        val proposedStudent = fixtures.monthlyStudent(slot)
+        fixtures.makeupRequest(
+            proposedStudent, absenceOf(proposedStudent), slot, status = "COUNTER_PROPOSED", targetDate = LocalDate.of(2001, 3, 12),
+            proposedSlotId = otherSlot, proposedDate = LocalDate.of(2001, 3, 19), expiresAt = OffsetDateTime.parse("2001-03-06T12:00:00Z"),
+        )
+        val elsewhereStudent = fixtures.monthlyStudent(slot)
+        create(elsewhereStudent, LocalDate.of(2001, 3, 12))
+
+        assertThat(requests.findOpenStudentIdsTargeting(otherSlot)).containsExactlyInAnyOrder(pendingStudent, proposedStudent)
+        assertThat(requests.findOpenStudentIdsTargeting(slot)).containsExactly(elsewhereStudent)
+        assertThat(requests.findOpenByStudent(proposedStudent)?.status).isEqualTo(MakeupRequestStatus.COUNTER_PROPOSED)
+    }
 }

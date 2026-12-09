@@ -7,6 +7,9 @@ import ar.melocoton.bookings.domain.BookingType
 import ar.melocoton.bookings.domain.PrepaymentStatus
 import ar.melocoton.bookings.domain.CancellationReason
 import ar.melocoton.bookings.domain.CapacityFull
+import ar.melocoton.payments.application.port.Payer
+import ar.melocoton.payments.application.port.PaymentQueries
+import ar.melocoton.payments.domain.MonthlyFeeAccount
 import ar.melocoton.settings.application.port.SettingsRepository
 import ar.melocoton.settings.domain.Settings
 import ar.melocoton.slots.application.port.SlotRepository
@@ -47,6 +50,11 @@ class BookingUseCasesTest {
     private val bookings = mockk<BookingRepository>(relaxed = true)
     private val settings = mockk<SettingsRepository> { every { get() } returns Settings(makeupHorizonDays = 60, paymentDueDay = 10, absenceMaxAgeMonths = 3, counterProposalTtlHours = 24) }
 
+    /** A payer without closed spans: the DI-110 check passes. */
+    private val payments = mockk<PaymentQueries> {
+        every { findPayer(any()) } returns Payer(1, "Ana", true, EnrollmentType.MONTHLY, MonthlyFeeAccount(emptyList(), emptySet()))
+    }
+
     private fun slot(id: Long, active: Boolean = true) =
         Slot(id, DayOfWeek.TUESDAY, LocalTime.of(18, 0), LocalTime.of(20, 0), active)
 
@@ -66,7 +74,7 @@ class BookingUseCasesTest {
         every { students.countFixedStudents(any(), any()) } returns 0
         every { bookings.existingStudentBookings(any(), any(), any(), any()) } returns emptyList()
         every { bookings.occupancyByLessonDate(any<Long>(), any()) } returns emptyMap()
-        val useCase = AssignFixedSlot(students, slots, bookings, settings, clock)
+        val useCase = AssignFixedSlot(students, slots, bookings, settings, payments, clock)
 
         useCase.assign(1, 4)
 
@@ -93,7 +101,7 @@ class BookingUseCasesTest {
         every { bookings.existingStudentBookings(any(), any(), any(), any()) } returns emptyList()
         every { bookings.occupancyByLessonDate(any<Long>(), any()) } returns emptyMap()
 
-        AssignFixedSlot(students, slots, bookings, settings, clock).assign(1, 4)
+        AssignFixedSlot(students, slots, bookings, settings, payments, clock).assign(1, 4)
 
         verify(exactly = 0) { bookings.cancelScheduledFixed(any(), any(), any(), any()) }
         verify(exactly = 1) { slots.lockById(4) }
@@ -106,7 +114,7 @@ class BookingUseCasesTest {
         every { slots.lockById(4) } returns slot(4)
         every { students.countFixedStudents(4, excluding = 1) } returns 12
 
-        assertThatThrownBy { AssignFixedSlot(students, slots, bookings, settings, clock).assign(1, 4) }
+        assertThatThrownBy { AssignFixedSlot(students, slots, bookings, settings, payments, clock).assign(1, 4) }
             .isInstanceOf(ar.melocoton.slots.domain.FixedStudentsFull::class.java)
 
         verify(exactly = 0) { students.saveFixedSlot(any()) }
@@ -123,14 +131,14 @@ class BookingUseCasesTest {
         every { bookings.existingStudentBookings(any(), any(), any(), any()) } returns emptyList()
         every { bookings.occupancyByLessonDate(any<Long>(), any()) } returns emptyMap()
 
-        AssignFixedSlot(students, slots, bookings, settings, clock).assign(1, 4)
+        AssignFixedSlot(students, slots, bookings, settings, payments, clock).assign(1, 4)
 
         verifyOrder { slots.lockById(4); students.countFixedStudents(4, excluding = 1) }
     }
 
     @Test
     fun `RF08_aRejectedAssignmentChangesNothing`() {
-        val useCase = AssignFixedSlot(students, slots, bookings, settings, clock)
+        val useCase = AssignFixedSlot(students, slots, bookings, settings, payments, clock)
 
         every { students.lockById(1) } returns null
         assertThatThrownBy { useCase.assign(1, 4) }.isInstanceOf(StudentNotFound::class.java)
@@ -199,7 +207,7 @@ class BookingUseCasesTest {
         every { bookings.existingStudentBookings(any(), any(), any(), any()) } returns emptyList()
         every { bookings.occupancyOn(4, LocalDate.of(2026, 12, 1)) } returns 12
 
-        assertThatThrownBy { BookDropInClass(students, slots, bookings, clock).book(1, 4, LocalDate.of(2026, 12, 1)) }
+        assertThatThrownBy { BookDropInClass(students, slots, bookings, settings, payments, clock).book(1, 4, LocalDate.of(2026, 12, 1)) }
             .isInstanceOf(CapacityFull::class.java)
 
         verify(exactly = 0) { bookings.createDropIn(any(), any(), any()) }
@@ -219,7 +227,7 @@ class BookingUseCasesTest {
         every { bookings.occupancyOn(4, LocalDate.of(2026, 12, 1)) } returns 11
         every { bookings.createDropIn(1, 4, LocalDate.of(2026, 12, 1)) } returns created
 
-        val result = BookDropInClass(students, slots, bookings, clock).book(1, 4, LocalDate.of(2026, 12, 1))
+        val result = BookDropInClass(students, slots, bookings, settings, payments, clock).book(1, 4, LocalDate.of(2026, 12, 1))
 
         assertThat(result.booking).isSameAs(created)
         assertThat(result.prepaymentStatus).isEqualTo(PrepaymentStatus.NOT_PREPAID)

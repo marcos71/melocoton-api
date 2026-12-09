@@ -12,8 +12,8 @@ import java.time.Clock
 data class StudentStanding(val studentId: Long, val name: String, val standing: MonthlyStanding)
 
 /**
- * CU-17 2b: the Al día / Adeuda standing of the monthly students, by name (DI-120). A drop-in or an inactive
- * student has no standing, so it is not listed (DI-121, DI-122).
+ * CU-17 2b: the Al día / Adeuda standing of the active students, by name (DI-120). A monthly student is always
+ * listed; a drop-in student only while it owes months from a past monthly span (DI-174). An inactive student is not listed (DI-122).
  */
 @Service
 @Transactional(readOnly = true)
@@ -26,8 +26,8 @@ class ListPaymentStandings(
     fun list(standing: PaymentStanding?, studentId: Long?): List<StudentStanding> {
         val paymentDueDay = settings.get().paymentDueDay
         val today = WorkshopTime.now(clock).toLocalDate()
-        return queries.findMonthlyPayers(studentId?.let { listOf(it) })
-            .mapNotNull { payer -> payer.standing(paymentDueDay, today)?.let { StudentStanding(payer.studentId, payer.name, it) } }
+        return queries.findActivePayers(studentId?.let { listOf(it) })
+            .mapNotNull { payer -> payer.listedStanding(paymentDueDay, today)?.let { StudentStanding(payer.studentId, payer.name, it) } }
             .filter { standing == null || it.standing.standing == standing }
     }
 }

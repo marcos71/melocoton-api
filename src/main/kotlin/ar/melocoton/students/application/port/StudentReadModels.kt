@@ -2,6 +2,7 @@ package ar.melocoton.students.application.port
 
 import ar.melocoton.bookings.domain.BookingType
 import ar.melocoton.payments.domain.MonthlyStanding
+import ar.melocoton.pieces.domain.PieceStatus
 import ar.melocoton.students.domain.EnrollmentType
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -17,6 +18,8 @@ data class StudentSummary(
     val enrollmentType: EnrollmentType,
     val fixedSlot: FixedSlotSummary?,
     val active: Boolean,
+    /** The 1st of the month the student leaves, when the withdrawal is scheduled (DI-187). */
+    val withdrawalEffectiveDate: LocalDate? = null,
 )
 
 /** A row of the students directory: what the assistant teacher may read of a student (RF-62, D-29, DI-76). */
@@ -32,9 +35,11 @@ data class StudentProfile(
     val enrollmentType: EnrollmentType,
     val monthlyStartDate: LocalDate?,
     val fixedSlot: FixedSlotSummary?,
+    /** The 1st of the month the student leaves, when the withdrawal is scheduled (DI-187). */
+    val withdrawalEffectiveDate: LocalDate? = null,
     /** Scheduled classes that have not started, by date and start time (DI-46). */
     val upcomingLessons: List<UpcomingLesson> = emptyList(),
-    /** Null for a drop-in or an inactive student (DI-121, DI-122). */
+    /** Null only when the student has no monthly span at all, current or closed (DI-111, DI-174). */
     val monthlyStanding: MonthlyStanding? = null,
 )
 
@@ -48,3 +53,6 @@ data class UpcomingLesson(
     val endTime: LocalTime,
     val type: BookingType,
 )
+
+/** A piece of a student that is still in the workshop: not Finished and not voided (CU-11 2a). */
+data class UnfinishedPiece(val id: Long, val name: String, val status: PieceStatus)

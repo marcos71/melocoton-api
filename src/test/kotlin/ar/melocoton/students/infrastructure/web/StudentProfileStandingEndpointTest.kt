@@ -72,4 +72,29 @@ class StudentProfileStandingEndpointTest(
             jsonPath("$.owedMonths.length()") { value(0) }
         }
     }
+
+    @Test
+    fun `DI174_profileOfInactiveExMonthlyHasAStanding`() {
+        val inactive = api.monthlyStudent(start = LocalDate.of(2026, 9, 1), active = false)
+        api.fixtures.closedSpan(inactive, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30))
+
+        api.get(lead, "/students/$inactive").andExpect {
+            status { isOk() }
+            jsonPath("$.active") { value(false) }
+            jsonPath("$.paymentStanding") { value("IN_ARREARS") }
+            jsonPath("$.owedMonths[0]") { value("2026-09") }
+        }
+    }
+
+    @Test
+    fun `DI174_profileOfDropInExMonthlyHasAStanding`() {
+        val dropIn = api.dropInStudent()
+        api.fixtures.closedSpan(dropIn, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 9, 30), enrollmentChange = true)
+
+        api.get(lead, "/students/$dropIn").andExpect {
+            status { isOk() }
+            jsonPath("$.paymentStanding") { value("IN_ARREARS") }
+            jsonPath("$.owedMonths.length()") { value(2) }
+        }
+    }
 }

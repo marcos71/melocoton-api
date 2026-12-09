@@ -26,6 +26,13 @@ class SlotInactive : BusinessRuleViolation(
     kind = BusinessErrorKind.CONFLICT,
 )
 
+/** The slot is already deactivated and has nothing left to release (RF-06, DI-65). */
+class SlotAlreadyInactive : BusinessRuleViolation(
+    code = "status_conflict",
+    message = "El turno ya está desactivado.",
+    kind = BusinessErrorKind.CONFLICT,
+)
+
 /** The slot is deactivated, so it takes no new bookings (RF-08, RF-09). */
 class SlotNotAcceptingBookings : BusinessRuleViolation(
     code = "slot_inactive",

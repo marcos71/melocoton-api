@@ -1,5 +1,6 @@
 package ar.melocoton.students.application.port
 
+import ar.melocoton.auth.domain.EmailOwner
 import ar.melocoton.students.domain.StudentFilter
 import ar.melocoton.students.domain.StudentStatusFilter
 import java.time.LocalDate
@@ -26,4 +27,10 @@ interface StudentQueries {
      * The date filter is coarse: whether today's lesson has started is for the domain to decide.
      */
     fun findUpcomingLessons(id: Long, fromDate: LocalDate): List<UpcomingLesson>
+
+    /** The student's pieces that are not Finished and not voided, oldest first (CU-11 2a, RN-20). */
+    fun findUnfinishedPieces(studentId: Long): List<UnfinishedPiece>
+
+    /** The student account with this email, ignoring case. Null when none (DI-59). */
+    fun findOwnerByEmail(email: String): EmailOwner?
 }
