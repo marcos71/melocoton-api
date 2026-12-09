@@ -75,6 +75,21 @@ class SlotDeactivationEndpointTest(
     }
 
     @Test
+    fun `DI194_impactFlagsFixedStudentsWithAPendingWithdrawalRequest`() {
+        val slot = fixtures.slot()
+        val pending = fixtures.monthlyStudent(slot, startDate = LocalDate.of(2026, 9, 1))
+        val resolved = fixtures.monthlyStudent(slot, startDate = LocalDate.of(2026, 9, 1))
+        val none = fixtures.monthlyStudent(slot, startDate = LocalDate.of(2026, 9, 1))
+        withdrawalRequest(pending)
+        withdrawalRequest(resolved, status = "CANCELLED", closeReason = "CANCELLATION")
+
+        val impact = api.jsonOf(api.get(lead, "/slots/$slot/deactivation-impact").andExpect { status { isOk() } })
+
+        val flags = (impact["fixedStudents"] as Iterable<JsonNode>).associate { it["id"].asLong() to it["pendingWithdrawalRequest"].asBoolean() }
+        assertThat(flags).containsExactlyInAnyOrderEntriesOf(mapOf(pending to true, resolved to false, none to false))
+    }
+
+    @Test
     fun `RF06_deactivationListsAndCancelsWithRefund`() {
         val slot = fixtures.slot()
         val fixedStudent = fixtures.monthlyStudent(slot, startDate = LocalDate.of(2026, 9, 1))
@@ -129,7 +144,7 @@ class SlotDeactivationEndpointTest(
 
         api.get(lead, "/slots/$slot/deactivation-impact").andExpect {
             status { isOk() }
-            jsonPath("$.withdrawalRequests") { value(1) }
+            jsonPath("$.fixedStudents[0].pendingWithdrawalRequest") { value(true) }
         }
         deactivate(slot).andExpect {
             status { isOk() }

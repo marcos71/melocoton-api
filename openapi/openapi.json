@@ -5394,6 +5394,10 @@
           "name" : {
             "type" : "string"
           },
+          "pendingWithdrawalRequest" : {
+            "type" : "boolean",
+            "description" : "Whether the student has a pending withdrawal request; deactivating the slot closes it (DI-190, DI-194)"
+          },
           "phone" : {
             "type" : "string"
           },
@@ -5403,7 +5407,7 @@
             "description" : "The 1st of the month the student's scheduled withdrawal takes effect (DI-187); deactivating the slot applies it now (DI-191). Null when none is scheduled"
           }
         },
-        "required" : [ "id", "name", "phone" ]
+        "required" : [ "id", "name", "pendingWithdrawalRequest", "phone" ]
       },
       "AffectedLessonResponse" : {
         "type" : "object",
@@ -7567,14 +7571,9 @@
           },
           "slot" : {
             "$ref" : "#/components/schemas/SlotResponse"
-          },
-          "withdrawalRequests" : {
-            "type" : "integer",
-            "format" : "int32",
-            "description" : "Pending withdrawal requests of the fixed students: they are closed, the students no longer have a slot (DI-190)"
           }
         },
-        "required" : [ "dropInBookings", "fixedBookings", "fixedStudents", "makeupBookings", "openRequests", "slot", "withdrawalRequests" ]
+        "required" : [ "dropInBookings", "fixedBookings", "fixedStudents", "makeupBookings", "openRequests", "slot" ]
       },
       "SlotDeactivationResponse" : {
         "type" : "object",

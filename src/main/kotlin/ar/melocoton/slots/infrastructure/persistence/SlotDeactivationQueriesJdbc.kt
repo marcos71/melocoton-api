@@ -19,7 +19,9 @@ class SlotDeactivationQueriesJdbc(private val jdbc: JdbcTemplate) : SlotDeactiva
 
     override fun findImpact(slotId: Long, fromDate: LocalDate): SlotDeactivationRows {
         val fixedStudents = jdbc.query(
-            """SELECT u.id, u.name, u.phone, s.withdrawal_effective_date FROM app_user u JOIN student s ON s.user_id = u.id
+            """SELECT u.id, u.name, u.phone, s.withdrawal_effective_date,
+                      EXISTS (SELECT 1 FROM withdrawal_request w WHERE w.student_id = u.id AND w.status = 'PENDING') AS pending_withdrawal_request
+               FROM app_user u JOIN student s ON s.user_id = u.id
                WHERE s.fixed_slot_id = ? ORDER BY lower(u.name), u.id""",
             FIXED_STUDENT_ROW,
             slotId,
@@ -34,14 +36,8 @@ class SlotDeactivationQueriesJdbc(private val jdbc: JdbcTemplate) : SlotDeactiva
             makeupBookings = findBookings(slotId, BookingType.MAKEUP, fromDate),
             dropInBookings = findBookings(slotId, BookingType.DROP_IN, fromDate),
             openRequests = findOpenRequests(slotId, fromDate),
-            pendingWithdrawalRequests = countPendingWithdrawalRequests(slotId),
         )
     }
-
-    private fun countPendingWithdrawalRequests(slotId: Long): Int = jdbc.queryForObject(
-        "SELECT count(*) FROM withdrawal_request w JOIN student s ON s.user_id = w.student_id WHERE s.fixed_slot_id = ? AND w.status = 'PENDING'",
-        Int::class.java, slotId,
-    ) ?: 0
 
     private fun findBookings(slotId: Long, type: BookingType, fromDate: LocalDate): List<AffectedLesson> = jdbc.query(
         """$LESSON_SELECT, b.lesson_date AS lesson_date FROM booking b JOIN app_user u ON u.id = b.student_id
@@ -66,7 +62,11 @@ class SlotDeactivationQueriesJdbc(private val jdbc: JdbcTemplate) : SlotDeactiva
         fun ResultSet.affectedStudent() = AffectedStudent(getLong("id"), getString("name"), getString("phone"))
 
         val FIXED_STUDENT_ROW = RowMapper { rs, _ ->
-            AffectedFixedStudent(rs.affectedStudent(), rs.getObject("withdrawal_effective_date", LocalDate::class.java))
+            AffectedFixedStudent(
+                rs.affectedStudent(),
+                rs.getObject("withdrawal_effective_date", LocalDate::class.java),
+                rs.getBoolean("pending_withdrawal_request"),
+            )
         }
 
         val LESSON_ROW = RowMapper { rs, _ -> AffectedLesson(rs.affectedStudent(), rs.getObject("lesson_date", LocalDate::class.java)) }

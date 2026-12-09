@@ -91,6 +91,13 @@ class OpenApiContractTest(@Autowired private val mvc: MockMvc) {
     }
 
     @Test
+    fun `DI194_pendingWithdrawalFlagIsRequiredInTheContract`() {
+        val required = json.readTree(rawContract()).get("components").get("schemas").get("AffectedFixedStudentResponse").get("required")
+
+        assertThat((0 until required.size()).map { required.get(it).asString() }).contains("pendingWithdrawalRequest")
+    }
+
+    @Test
     fun `owedMonths is an array of year-month strings in every schema that has it`() {
         val schemas = json.readTree(rawContract()).get("components").get("schemas")
         val owners = listOf("PaymentStandingResponse", "RecordedPaymentResponse", "RequestStandingResponse", "StudentPaymentsResponse", "StudentProfileResponse")
