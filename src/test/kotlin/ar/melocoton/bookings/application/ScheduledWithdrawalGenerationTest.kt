@@ -1,6 +1,7 @@
 package ar.melocoton.bookings.application
 
 import ar.melocoton.bookings.FixedClockTestConfig
+import ar.melocoton.jobs.application.ExtendFixedBookingWindow
 import ar.melocoton.schema.SchemaFixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

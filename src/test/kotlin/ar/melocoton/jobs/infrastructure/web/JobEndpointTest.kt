@@ -7,6 +7,8 @@ import ar.melocoton.shared.domain.Role
 import ar.melocoton.shared.infrastructure.security.ServiceTokenProperties
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -113,5 +115,27 @@ class JobEndpointTest(
             jsonPath("$.affected") { isNumber() }
             jsonPath("$.ranAt") { value("2026-11-19T15:00:00Z") }
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["expire-counter-proposals", "expire-pending-requests", "expire-absences", "extend-rolling-window"])
+    fun `D55_newJobsWithoutTokenAre401`(job: String) {
+        postJob(job, null).isNotAuthenticated()
+        postJob(job, teacherSessionToken()).isNotAuthenticated()
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["expire-counter-proposals", "expire-pending-requests", "expire-absences", "extend-rolling-window"])
+    fun `RNF18_eachNewJob_returnsJobAffectedRanAt`(job: String) {
+        postJob(job, serviceToken.serviceToken).andExpect {
+            status { isOk() }
+            jsonPath("$.job") { value(job) }
+            jsonPath("$.affected") { isNumber() }
+            jsonPath("$.ranAt") { value("2026-11-19T15:00:00Z") }
+        }
+    }
+
+    private fun postJob(job: String, bearer: String?) = mvc.post("/api/v1/jobs/$job") {
+        bearer?.let { header(HttpHeaders.AUTHORIZATION, "Bearer $it") }
     }
 }

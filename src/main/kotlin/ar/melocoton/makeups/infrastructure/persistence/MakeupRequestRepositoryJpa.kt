@@ -72,6 +72,12 @@ class MakeupRequestRepositoryJpa(
     override fun findOpenByStudent(studentId: Long): MakeupRequest? =
         find("r.student_id = ? AND r.status IN (?, ?)", studentId, MakeupRequestStatus.PENDING.name, MakeupRequestStatus.COUNTER_PROPOSED.name)
 
+    override fun findStudentIdsWithStatus(status: MakeupRequestStatus): Set<Long> = jdbc.query(
+        "SELECT student_id FROM makeup_request WHERE status = ?",
+        { rs, _ -> rs.getLong("student_id") },
+        status.name,
+    ).toSet()
+
     override fun findOpenStudentIdsTargeting(slotId: Long): Set<Long> = jdbc.query(
         """SELECT student_id FROM makeup_request
            WHERE (status = ? AND target_slot_id = ?) OR (status = ? AND proposed_slot_id = ?)""",
@@ -97,11 +103,14 @@ class MakeupRequestRepositoryJpa(
     }
 
     private fun find(condition: String, vararg args: Any, lock: Boolean = false): MakeupRequest? =
+        query(condition, *args, lock = lock).singleOrNull()
+
+    private fun query(condition: String, vararg args: Any, lock: Boolean = false): List<MakeupRequest> =
         jdbc.query(
             "SELECT $REQUEST_COLUMNS FROM $REQUEST_JOINS WHERE $condition" + if (lock) " FOR UPDATE OF r" else "",
             { rs, _ -> rs.toMakeupRequest() },
             *args,
-        ).singleOrNull()
+        )
 
     private companion object {
         const val ONE_OPEN_PER_STUDENT_INDEX = "makeup_request_one_open_per_student_uq"

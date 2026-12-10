@@ -773,6 +773,178 @@
         "tags" : [ "Jobs" ]
       }
     },
+    "/api/v1/jobs/expire-absences" : {
+      "post" : {
+        "description" : "Every recoverable absence past its request deadline, with no open request or scheduled make-up, becomes not recoverable. Idempotent: a second run changes nothing.",
+        "operationId" : "expireAbsences",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobRunResponse"
+                }
+              }
+            },
+            "description" : "The run finished; affected is the number of absences it expired"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_authenticated: the service token is missing or wrong"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "service_busy: the database was busy; the timer runs it again"
+          }
+        },
+        "security" : [ {
+          "serviceToken" : [ ]
+        } ],
+        "summary" : "Expire the absences whose request window passed (CU-14, RF-60, RN-14, RN-21)",
+        "tags" : [ "Jobs" ]
+      }
+    },
+    "/api/v1/jobs/expire-counter-proposals" : {
+      "post" : {
+        "description" : "Every counter-proposed make-up request past its expiry (the earlier of its time to live and the proposed lesson start) is cancelled as expired. The entitlement is not consumed. Idempotent: a second run changes nothing.",
+        "operationId" : "expireCounterProposals",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobRunResponse"
+                }
+              }
+            },
+            "description" : "The run finished; affected is the number of requests it expired"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_authenticated: the service token is missing or wrong"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "service_busy: the database was busy; the timer runs it again"
+          }
+        },
+        "security" : [ {
+          "serviceToken" : [ ]
+        } ],
+        "summary" : "Expire the counter-proposals that are due (CU-16, RF-48, RN-19, RN-21)",
+        "tags" : [ "Jobs" ]
+      }
+    },
+    "/api/v1/jobs/expire-pending-requests" : {
+      "post" : {
+        "description" : "Every pending make-up request whose target lesson has started is cancelled as expired. The entitlement is not consumed. Idempotent: a second run changes nothing.",
+        "operationId" : "expirePendingRequests",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobRunResponse"
+                }
+              }
+            },
+            "description" : "The run finished; affected is the number of requests it expired"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_authenticated: the service token is missing or wrong"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "service_busy: the database was busy; the timer runs it again"
+          }
+        },
+        "security" : [ {
+          "serviceToken" : [ ]
+        } ],
+        "summary" : "Expire the pending requests that are due (CU-15, RF-48, RN-19, RN-21)",
+        "tags" : [ "Jobs" ]
+      }
+    },
+    "/api/v1/jobs/extend-rolling-window" : {
+      "post" : {
+        "description" : "Creates the fixed bookings that every active monthly student with a fixed slot is missing up to the window end. Idempotent: a second run creates nothing.",
+        "operationId" : "extendRollingWindow",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobRunResponse"
+                }
+              }
+            },
+            "description" : "The run finished; affected is the number of bookings it created"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_authenticated: the service token is missing or wrong"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "service_busy: the database was busy; the timer runs it again"
+          }
+        },
+        "security" : [ {
+          "serviceToken" : [ ]
+        } ],
+        "summary" : "Extend the rolling window of fixed bookings (RF-64, RN-21, D-35)",
+        "tags" : [ "Jobs" ]
+      }
+    },
     "/api/v1/lessons" : {
       "get" : {
         "description" : "One lesson per date in the range that falls on the weekday of each active slot (or of slotId only; an inactive slot has none), sorted by date and start time. The range is inclusive and at most 3 months long.",

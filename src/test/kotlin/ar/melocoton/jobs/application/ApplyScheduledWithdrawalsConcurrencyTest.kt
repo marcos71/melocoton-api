@@ -1,6 +1,5 @@
 package ar.melocoton.jobs.application
 
-import ar.melocoton.bookings.application.ExtendFixedBookingWindow
 import ar.melocoton.bookings.application.port.BookingRepository
 import ar.melocoton.makeups.application.port.MakeupRequestRepository
 import ar.melocoton.payments.application.port.PaymentQueries

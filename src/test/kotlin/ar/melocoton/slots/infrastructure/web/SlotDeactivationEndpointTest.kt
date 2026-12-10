@@ -2,7 +2,7 @@ package ar.melocoton.slots.infrastructure.web
 
 import ar.melocoton.auth.infrastructure.security.JwtSessionTokens
 import ar.melocoton.bookings.FixedClockTestConfig
-import ar.melocoton.bookings.application.ExtendFixedBookingWindow
+import ar.melocoton.jobs.application.ExtendFixedBookingWindow
 import ar.melocoton.payments.infrastructure.web.PaymentApi
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

@@ -102,6 +102,16 @@ interface BookingJpaRepository : JpaRepository<BookingEntity, Long> {
     )
     fun lockOfSlot(slotId: Long, status: BookingStatus, fromDate: LocalDate, types: Collection<BookingType>): List<BookingEntity>
 
+    @Query(
+        "SELECT DISTINCT b.studentId FROM BookingEntity b " +
+            "WHERE b.type = :type AND b.status = :status AND b.lessonDate < :before",
+    )
+    fun findStudentIdsOfAbsencesBefore(type: BookingType, status: BookingStatus, before: LocalDate): List<Long>
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM BookingEntity b WHERE b.studentId = :studentId AND b.type = :type AND b.status = :status ORDER BY b.id")
+    fun lockOfStudentByStatus(studentId: Long, type: BookingType, status: BookingStatus): List<BookingEntity>
+
     @Query("SELECT b.slotId FROM BookingEntity b WHERE b.id = :id")
     fun findSlotId(id: Long): Long?
 

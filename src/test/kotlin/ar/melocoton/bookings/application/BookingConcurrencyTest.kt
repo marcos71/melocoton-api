@@ -2,6 +2,7 @@ package ar.melocoton.bookings.application
 
 import ar.melocoton.bookings.FixedClockTestConfig
 import ar.melocoton.bookings.domain.CapacityFull
+import ar.melocoton.jobs.application.ExtendFixedBookingWindow
 import ar.melocoton.schema.SchemaFixtures
 import ar.melocoton.slots.domain.FixedStudentsFull
 import ar.melocoton.slots.domain.Slot
@@ -161,7 +162,7 @@ class BookingConcurrencyTest(
 
             extendFixedBookingWindow.extend()
             val afterFirst = students.map { fixedBookingCounts(it) }
-            val secondRun = extendFixedBookingWindow.extend()
+            val secondRun = extendFixedBookingWindow.extend().affected
             val afterSecond = students.map { fixedBookingCounts(it) }
 
             // The slot is on Tuesdays: ten of them from 2026-11-24 to 2027-01-26.
