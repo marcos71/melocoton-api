@@ -9,6 +9,7 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
+import java.sql.Timestamp
 import java.time.Instant
 import java.time.LocalDate
 
@@ -71,6 +72,18 @@ class MakeupRequestRepositoryJpa(
 
     override fun findOpenByStudent(studentId: Long): MakeupRequest? =
         find("r.student_id = ? AND r.status IN (?, ?)", studentId, MakeupRequestStatus.PENDING.name, MakeupRequestStatus.COUNTER_PROPOSED.name)
+
+    override fun findStudentIdsWithPendingRequestUpTo(today: LocalDate): Set<Long> = jdbc.query(
+        "SELECT student_id FROM makeup_request WHERE status = ? AND target_date <= ?",
+        { rs, _ -> rs.getLong("student_id") },
+        MakeupRequestStatus.PENDING.name, today,
+    ).toSet()
+
+    override fun findStudentIdsWithCounterProposalExpiredBy(at: Instant): Set<Long> = jdbc.query(
+        "SELECT student_id FROM makeup_request WHERE status = ? AND expires_at <= ?",
+        { rs, _ -> rs.getLong("student_id") },
+        MakeupRequestStatus.COUNTER_PROPOSED.name, Timestamp.from(at),
+    ).toSet()
 
     override fun findOpenStudentIdsTargeting(slotId: Long): Set<Long> = jdbc.query(
         """SELECT student_id FROM makeup_request

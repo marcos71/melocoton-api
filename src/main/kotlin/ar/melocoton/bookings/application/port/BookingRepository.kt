@@ -57,6 +57,15 @@ interface BookingRepository {
     /** The student's fixed bookings stored as Ausente recuperable (RN-13). */
     fun findRecoverableAbsences(studentId: Long): List<Booking>
 
+    /**
+     * Students with a fixed booking stored as Ausente recuperable and a lesson date before [before]. Plain read, to
+     * know whom to lock. The filter is coarse: the domain decides which absences expired (RN-14).
+     */
+    fun findStudentIdsWithRecoverableAbsences(before: LocalDate): Set<Long>
+
+    /** The same set as [findRecoverableAbsences], locked for update, ordered by id. */
+    fun lockRecoverableAbsences(studentId: Long): List<Booking>
+
     /** The student's fixed bookings stored as Ausente a recuperar or No recuperable (DI-147). */
     fun findFixedAbsences(studentId: Long): List<Booking>
 

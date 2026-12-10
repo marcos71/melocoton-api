@@ -7,6 +7,7 @@ import ar.melocoton.bookings.domain.BookingType
 import ar.melocoton.bookings.domain.PrepaymentStatus
 import ar.melocoton.bookings.domain.CancellationReason
 import ar.melocoton.bookings.domain.CapacityFull
+import ar.melocoton.jobs.application.ExtendFixedBookingWindow
 import ar.melocoton.payments.application.port.Payer
 import ar.melocoton.payments.application.port.PaymentQueries
 import ar.melocoton.payments.domain.MonthlyFeeAccount
@@ -171,7 +172,7 @@ class BookingUseCasesTest {
         every { bookings.existingStudentBookings(any(), any(), any(), any()) } returns emptyList()
         every { bookings.insertFixedIfAbsent(any(), any(), any()) } returns 10
 
-        val created = ExtendFixedBookingWindow(students, slots, bookings, settings, clock).extend()
+        val created = ExtendFixedBookingWindow(students, slots, bookings, settings, clock).extend().affected
 
         assertThat(created).isEqualTo(30)
         verifyOrder {
@@ -192,7 +193,7 @@ class BookingUseCasesTest {
         every { students.lockById(3) } returns null
         every { slots.lockById(6) } returns slot(6, active = false)
 
-        val created = ExtendFixedBookingWindow(students, slots, bookings, settings, clock).extend()
+        val created = ExtendFixedBookingWindow(students, slots, bookings, settings, clock).extend().affected
 
         assertThat(created).isZero()
         verify(exactly = 0) { bookings.insertFixedIfAbsent(any(), any(), any()) }

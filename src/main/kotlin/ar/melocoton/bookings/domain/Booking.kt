@@ -161,6 +161,26 @@ class Booking(
     }
 
     /**
+     * Persists the effective status of an absence (RN-14, RN-21, D-39): the same value [effectiveAbsenceStatus] shows
+     * when reading, which may also come from the consumption of the month's entitlement (D-37).
+     *
+     * @param makeups every make-up booking of the student
+     * @param hasOpenRequest the student has an open request for this absence
+     * @return true when the status changed and the booking has to be saved
+     */
+    fun settleAbsence(
+        makeups: Collection<MakeupRecord>,
+        hasOpenRequest: Boolean,
+        absenceMaxAgeMonths: Int,
+        now: LocalDateTime,
+    ): Boolean {
+        val effective = effectiveAbsenceStatus(id, status, lessonDate, makeups, hasOpenRequest, absenceMaxAgeMonths, now)
+        if (effective == status) return false
+        status = effective
+        return true
+    }
+
+    /**
      * Called on the original absence once its make-up has a result (RN-10, D-37, DI-106). A late Presente
      * reverts a Not recoverable absence to Made up.
      *

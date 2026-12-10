@@ -33,6 +33,15 @@ interface MakeupRequestRepository {
     fun findOpenByStudent(studentId: Long): MakeupRequest?
 
     /**
+     * Students with a PENDING request whose target lesson is on or before [today]: a coarse pre-filter, wider than
+     * the rule; the domain decides under the lock (MakeupRequest.expireIfDue). Plain read, to know whom to lock.
+     */
+    fun findStudentIdsWithPendingRequestUpTo(today: LocalDate): Set<Long>
+
+    /** Students with a COUNTER_PROPOSED request whose expiry is at or before [at]. Plain read, to know whom to lock. */
+    fun findStudentIdsWithCounterProposalExpiredBy(at: Instant): Set<Long>
+
+    /**
      * Students whose request, as stored, is open and would book a lesson of [slotId]: pending with that target,
      * or counter-proposed with that proposal (RF-06). Plain read, to know which students to lock first.
      */

@@ -97,6 +97,12 @@ class BookingRepositoryJpa(
         jpa.findByStudentIdAndTypeAndStatus(studentId, BookingType.FIXED, BookingStatus.ABSENT_RECOVERABLE)
             .map { it.toDomain() }
 
+    override fun findStudentIdsWithRecoverableAbsences(before: LocalDate): Set<Long> =
+        jpa.findStudentIdsOfAbsencesBefore(BookingType.FIXED, BookingStatus.ABSENT_RECOVERABLE, before).toSet()
+
+    override fun lockRecoverableAbsences(studentId: Long): List<Booking> =
+        jpa.lockOfStudentByStatus(studentId, BookingType.FIXED, BookingStatus.ABSENT_RECOVERABLE).map { it.toDomain() }
+
     override fun findFixedAbsences(studentId: Long): List<Booking> =
         jpa.findByStudentIdAndTypeAndStatusIn(
             studentId, BookingType.FIXED, listOf(BookingStatus.ABSENT_RECOVERABLE, BookingStatus.NOT_RECOVERABLE),
