@@ -7,6 +7,11 @@ spring:
   config:
     import: optional:file:.env[.properties]
 
+  # A float such as 10.5 is not an integer: reject it instead of truncating it to 10 (RF-54).
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+
   # The API runs every query as the application role (DI-05).
   datasource:
     url: ${DB_URL}

@@ -5,11 +5,9 @@ import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
-import org.hibernate.annotations.Immutable
 
-/** The single row of `settings` (V1). Read-only here: changing a parameter comes with CU-20. */
+/** The single row of `settings` (V1). It is updated in place by CU-20; the change history goes to `setting_change`. */
 @Entity
-@Immutable
 @Table(name = "settings")
 class SettingsEntity(
     @Id
@@ -34,3 +32,14 @@ fun SettingsEntity.toDomain() = Settings(
     absenceMaxAgeMonths = absenceMaxAgeMonths.toInt(),
     counterProposalTtlHours = counterProposalTtlHours.toInt(),
 )
+
+/** `toShort()` is safe: the domain has validated every value against its range before it gets here. */
+fun Settings.toEntity() = SettingsEntity(
+    id = SINGLE_ROW_ID,
+    makeupHorizonDays = makeupHorizonDays.toShort(),
+    paymentDueDay = paymentDueDay.toShort(),
+    absenceMaxAgeMonths = absenceMaxAgeMonths.toShort(),
+    counterProposalTtlHours = counterProposalTtlHours.toShort(),
+)
+
+internal const val SINGLE_ROW_ID: Short = 1

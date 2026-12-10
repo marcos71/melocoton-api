@@ -4,6 +4,8 @@ import ar.melocoton.schema.SqlState.CHECK_VIOLATION
 import ar.melocoton.schema.SqlState.UNIQUE_VIOLATION
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.JdbcTemplate
@@ -540,5 +542,11 @@ class SchemaConstraintsTest(@Autowired private val jdbc: JdbcTemplate) {
         val student = f.monthlyStudent()
 
         assertFailsWithSqlState(CHECK_VIOLATION) { insertAudit(student, "ENROLLMENT_CHANGE", null, null, null) }
+    }
+
+    @ParameterizedTest
+    @CsvSource("absence_max_age_months,13", "counter_proposal_ttl_hours,169", "makeup_horizon_days,181")
+    fun `RF54_settingsChecksRejectValuesAboveTheMaximum`(column: String, aboveMaximum: Int) {
+        assertFailsWithSqlState(CHECK_VIOLATION) { jdbc.update("UPDATE settings SET $column = ?", aboveMaximum) }
     }
 }

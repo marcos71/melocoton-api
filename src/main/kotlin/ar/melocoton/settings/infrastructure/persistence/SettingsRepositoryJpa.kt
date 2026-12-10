@@ -12,7 +12,9 @@ class SettingsRepositoryJpa(private val jpa: SettingsJpaRepository) : SettingsRe
     override fun get(): Settings =
         checkNotNull(jpa.findByIdOrNull(SINGLE_ROW_ID)) { "The settings row is missing" }.toDomain()
 
-    private companion object {
-        const val SINGLE_ROW_ID: Short = 1
+    override fun lock(): Settings = checkNotNull(jpa.lockById(SINGLE_ROW_ID)) { "The settings row is missing" }.toDomain()
+
+    override fun save(settings: Settings) {
+        jpa.save(settings.toEntity())
     }
 }
