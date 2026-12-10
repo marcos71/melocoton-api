@@ -48,20 +48,9 @@ class ApplyScheduledWithdrawals(
     fun apply(): JobResult {
         val ranAt = clock.instant()
         val now = LocalDateTime.ofInstant(ranAt, WorkshopTime.ZONE)
-        var affected = 0
-        val failures = mutableListOf<Exception>()
-        students.findIdsWithWithdrawalDue(now.toLocalDate()).forEach { studentId ->
-            try {
-                affected += transactions.inTransaction { applyTo(studentId, now, ranAt) }
-            } catch (e: Exception) {
-                log.warn("Scheduled withdrawal of student {} failed; the next run retries it", studentId, e)
-                failures += e
-            }
-        }
-        if (failures.isNotEmpty()) {
-            log.warn("job=apply-scheduled-withdrawals affected={} failed={}", affected, failures.size)
-            throw failures.first().also { first -> failures.drop(1).forEach(first::addSuppressed) }
-        }
+        val affected = transactions.forEachStudent(
+            "apply-scheduled-withdrawals", students.findIdsWithWithdrawalDue(now.toLocalDate()), log,
+        ) { applyTo(it, now, ranAt) }
         return JobResult(affected, ranAt)
     }
 

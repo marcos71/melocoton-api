@@ -1,7 +1,6 @@
 package ar.melocoton.makeups.application.port
 
 import ar.melocoton.makeups.domain.MakeupRequest
-import ar.melocoton.makeups.domain.MakeupRequestStatus
 import java.time.Instant
 import java.time.LocalDate
 
@@ -33,8 +32,14 @@ interface MakeupRequestRepository {
     /** The student's pending or counter-proposed request as stored, without locking it. Plain read, to know whom to lock. */
     fun findOpenByStudent(studentId: Long): MakeupRequest?
 
-    /** Students with a request stored with [status] (PENDING or COUNTER_PROPOSED). Plain read, to know which students to lock first. */
-    fun findStudentIdsWithStatus(status: MakeupRequestStatus): Set<Long>
+    /**
+     * Students with a PENDING request whose target lesson is on or before [today]: a coarse pre-filter, wider than
+     * the rule; the domain decides under the lock (MakeupRequest.expireIfDue). Plain read, to know whom to lock.
+     */
+    fun findStudentIdsWithPendingRequestUpTo(today: LocalDate): Set<Long>
+
+    /** Students with a COUNTER_PROPOSED request whose expiry is at or before [at]. Plain read, to know whom to lock. */
+    fun findStudentIdsWithCounterProposalExpiredBy(at: Instant): Set<Long>
 
     /**
      * Students whose request, as stored, is open and would book a lesson of [slotId]: pending with that target,

@@ -109,7 +109,7 @@ class JobController(
         ),
         ApiResponse(
             responseCode = "503",
-            description = "service_busy: the database was busy; the timer runs it again",
+            description = "service_busy: the database was busy for at least one student; the others were applied and the timer runs it again",
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],
         ),
     )
@@ -135,7 +135,7 @@ class JobController(
         ),
         ApiResponse(
             responseCode = "503",
-            description = "service_busy: the database was busy; the timer runs it again",
+            description = "service_busy: the database was busy for at least one student; the others were applied and the timer runs it again",
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],
         ),
     )
@@ -161,7 +161,7 @@ class JobController(
         ),
         ApiResponse(
             responseCode = "503",
-            description = "service_busy: the database was busy; the timer runs it again",
+            description = "service_busy: the database was busy for at least one student; the others were applied and the timer runs it again",
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],
         ),
     )

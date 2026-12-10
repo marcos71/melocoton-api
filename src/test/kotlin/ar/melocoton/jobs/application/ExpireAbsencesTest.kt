@@ -5,6 +5,7 @@ import ar.melocoton.bookings.domain.effectiveAbsenceStatus
 import ar.melocoton.makeups.application.port.MakeupRequestRepository
 import ar.melocoton.schema.SchemaFixtures
 import ar.melocoton.settings.application.port.SettingsRepository
+import ar.melocoton.shared.application.port.TransactionRunner
 import ar.melocoton.shared.domain.WorkshopTime
 import ar.melocoton.students.application.port.StudentRepository
 import org.assertj.core.api.Assertions.assertThat
@@ -29,6 +30,7 @@ class ExpireAbsencesTest(
     @Autowired private val bookings: BookingRepository,
     @Autowired private val requests: MakeupRequestRepository,
     @Autowired private val settings: SettingsRepository,
+    @Autowired private val runner: TransactionRunner,
     @Autowired private val jdbc: JdbcTemplate,
 ) {
     private val fixtures = SchemaFixtures(jdbc)
@@ -37,7 +39,7 @@ class ExpireAbsencesTest(
     private val oldAbsenceDate = LocalDate.of(2005, 1, 10)
 
     private fun job() = ExpireAbsences(
-        students, bookings, requests, settings,
+        students, bookings, requests, settings, runner,
         Clock.fixed(now.atZone(WorkshopTime.ZONE).toInstant(), WorkshopTime.ZONE),
     )
 

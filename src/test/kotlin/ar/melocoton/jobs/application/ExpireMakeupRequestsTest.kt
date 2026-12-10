@@ -2,6 +2,7 @@ package ar.melocoton.jobs.application
 
 import ar.melocoton.makeups.application.port.MakeupRequestRepository
 import ar.melocoton.schema.SchemaFixtures
+import ar.melocoton.shared.application.port.TransactionRunner
 import ar.melocoton.shared.domain.WorkshopTime
 import ar.melocoton.students.application.port.StudentRepository
 import org.assertj.core.api.Assertions.assertThat
@@ -24,13 +25,14 @@ import java.time.LocalTime
 class ExpireMakeupRequestsTest(
     @Autowired private val students: StudentRepository,
     @Autowired private val requests: MakeupRequestRepository,
+    @Autowired private val runner: TransactionRunner,
     @Autowired private val jdbc: JdbcTemplate,
 ) {
     private val fixtures = SchemaFixtures(jdbc)
     private val lessonDay = LocalDate.of(2005, 5, 10)
     private val lessonStart = LocalDateTime.of(lessonDay, LocalTime.of(18, 0))
 
-    private fun job(at: LocalDateTime) = ExpireMakeupRequests(students, requests, clockAt(at))
+    private fun job(at: LocalDateTime) = ExpireMakeupRequests(students, requests, runner, clockAt(at))
 
     private fun clockAt(at: LocalDateTime): Clock = Clock.fixed(at.atZone(WorkshopTime.ZONE).toInstant(), WorkshopTime.ZONE)
 
@@ -122,6 +124,16 @@ class ExpireMakeupRequestsTest(
         assertThat(counterResult.affected).isZero()
         assertUntouched(pending.request, "PENDING")
         assertUntouched(counter.request, "COUNTER_PROPOSED")
+    }
+
+    @Test
+    fun `RF48_pendingRequestForTomorrow_isNotACandidate`() {
+        val pending = pending()
+
+        val result = job(lessonStart.minusDays(1)).expirePendingRequests()
+
+        assertThat(result.affected).isZero()
+        assertUntouched(pending.request, "PENDING")
     }
 
     @Test

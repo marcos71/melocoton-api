@@ -3,10 +3,11 @@ package ar.melocoton.jobs.application
 import ar.melocoton.bookings.application.port.BookingRepository
 import ar.melocoton.makeups.application.port.MakeupRequestRepository
 import ar.melocoton.settings.application.port.SettingsRepository
+import ar.melocoton.shared.application.port.TransactionRunner
 import ar.melocoton.shared.domain.WorkshopTime
 import ar.melocoton.students.application.port.StudentRepository
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.LocalDateTime
 
@@ -15,8 +16,10 @@ import java.time.LocalDateTime
  * window passed, with no open request or scheduled make-up protecting it, becomes No recuperable. The domain decides
  * ([ar.melocoton.bookings.domain.Booking.settleAbsence]), so what is stored equals what the reads already show.
  *
- * Idempotent. Lock order: each student, then their absences, in ascending id. It only reads the make-up request;
- * a stale read only keeps an absence recoverable until the next run.
+ * Idempotent. Not `@Transactional`: each student is its own transaction, so a failure (a lock timeout, say) does not
+ * undo the others; the run goes on and fails at the end, and the next run retries it. Lock order inside each one:
+ * the student, then their absences, in ascending id. It only reads the make-up request; a stale read only keeps an
+ * absence recoverable until the next run.
  */
 @Service
 class ExpireAbsences(
@@ -24,16 +27,19 @@ class ExpireAbsences(
     private val bookings: BookingRepository,
     private val requests: MakeupRequestRepository,
     private val settings: SettingsRepository,
+    private val transactions: TransactionRunner,
     private val clock: Clock,
 ) {
 
-    @Transactional
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    /** @throws Exception the first failure, with the later ones suppressed, after every student was tried */
     fun expire(): JobResult {
         val ranAt = clock.instant()
         val now = LocalDateTime.ofInstant(ranAt, WorkshopTime.ZONE)
         val maxAge = settings.get().absenceMaxAgeMonths
-        val affected = bookings.findStudentIdsWithRecoverableAbsences(now.toLocalDate()).sorted()
-            .sumOf { settleStudent(it, maxAge, now) }
+        val studentIds = bookings.findStudentIdsWithRecoverableAbsences(now.toLocalDate()).sorted()
+        val affected = transactions.forEachStudent("expire-absences", studentIds, log) { settleStudent(it, maxAge, now) }
         return JobResult(affected, ranAt)
     }
 
