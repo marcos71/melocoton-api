@@ -36,10 +36,19 @@ class GlobalExceptionHandler(private val securityErrors: SecurityErrorResponses)
     @ExceptionHandler(BusinessRuleViolation::class)
     fun businessRule(e: BusinessRuleViolation) = respond(e.kind.httpStatus(), e.code, e.message, e.details)
 
+    /**
+     * Jackson wraps whatever a DTO throws while binding. A business violation raised there keeps its
+     * own code and message; anything else is a malformed body.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException::class)
+    fun unreadableBody(e: HttpMessageNotReadableException): ResponseEntity<ErrorResponse> {
+        val violation = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<BusinessRuleViolation>().firstOrNull()
+        return if (violation != null) businessRule(violation) else invalidRequest(e)
+    }
+
     @ExceptionHandler(
         MethodArgumentNotValidException::class,
         HandlerMethodValidationException::class,
-        HttpMessageNotReadableException::class,
         MissingServletRequestParameterException::class,
     )
     fun invalidRequest(e: Exception) =

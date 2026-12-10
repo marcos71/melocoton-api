@@ -83,6 +83,8 @@ class SecurityConfig {
                 authorize("/api/v1/makeup-requests/**", hasRole("LEAD_TEACHER"))
                 // Withdrawal requests are applied by the lead teacher; the student's own routes are under /students/me.
                 authorize("/api/v1/withdrawal-requests/**", hasRole("LEAD_TEACHER"))
+                // The workshop parameters are the lead teacher's alone, to read and to change (CU-20, RF-54).
+                authorize("/api/v1/settings/**", hasRole("LEAD_TEACHER"))
                 authorize("/api/**", authenticated)
                 // Outside the API: Swagger UI, the OpenAPI document and Spring's error page.
                 authorize(anyRequest, permitAll)

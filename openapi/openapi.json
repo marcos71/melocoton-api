@@ -2213,6 +2213,109 @@
         "tags" : [ "Pieces" ]
       }
     },
+    "/api/v1/settings" : {
+      "get" : {
+        "operationId" : "getSettings",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SettingsResponse"
+                }
+              }
+            },
+            "description" : "The four parameters and the fixed time zone"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The workshop parameters now in force (CU-20, RF-54)",
+        "tags" : [ "Settings" ]
+      },
+      "patch" : {
+        "description" : "At least one parameter. A change applies going forward: nothing already created is recalculated. Each value that really changes is recorded with the previous value, the date and the user; sending the current value changes and records nothing. The time zone cannot be edited (D-18).",
+        "operationId" : "updateSettings",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateSettingsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SettingsResponse"
+                }
+              }
+            },
+            "description" : "The parameters now in force"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: nothing to change, a value out of range, or a field that cannot be edited"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "role_not_allowed: only the lead teacher"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Change workshop parameters (CU-20, RF-54, DI-196)",
+        "tags" : [ "Settings" ]
+      }
+    },
     "/api/v1/slots" : {
       "get" : {
         "description" : "Each slot carries its future lessons with more occupied places than the capacity (DI-43).",
@@ -7534,6 +7637,32 @@
         },
         "required" : [ "newPassword", "token" ]
       },
+      "SettingsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "absenceMaxAgeMonths" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "counterProposalTtlHours" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "makeupHorizonDays" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "paymentDueDay" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "timeZone" : {
+            "type" : "string",
+            "description" : "Fixed, read only"
+          }
+        },
+        "required" : [ "absenceMaxAgeMonths", "counterProposalTtlHours", "makeupHorizonDays", "paymentDueDay", "timeZone" ]
+      },
       "SlotDeactivationImpactResponse" : {
         "type" : "object",
         "properties" : {
@@ -8146,6 +8275,35 @@
           }
         },
         "required" : [ "bookingId", "dayOfWeek", "endTime", "lessonDate", "slotId", "startTime", "type" ]
+      },
+      "UpdateSettingsRequest" : {
+        "type" : "object",
+        "properties" : {
+          "absenceMaxAgeMonths" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "maximum" : 12,
+            "minimum" : 1
+          },
+          "counterProposalTtlHours" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "maximum" : 168,
+            "minimum" : 1
+          },
+          "makeupHorizonDays" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "maximum" : 180,
+            "minimum" : 1
+          },
+          "paymentDueDay" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "maximum" : 31,
+            "minimum" : 1
+          }
+        }
       },
       "UpdateSlotRequest" : {
         "type" : "object",
