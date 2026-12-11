@@ -6,7 +6,10 @@ import ar.melocoton.bookings.domain.CancellationReason
 import java.time.LocalDate
 import java.time.LocalTime
 
-/** A booking of the calendar as stored, with its slot's times and, for a make-up, the date of the absence it recovers. */
+/**
+ * A booking of the calendar as stored, with its slot's times and, for a make-up, the date of the absence it recovers.
+ * [closureReason] is the teacher's reason when the booking was cancelled by a lesson closure (RF-51, D-47).
+ */
 data class CalendarBookingRow(
     val id: Long,
     val lessonDate: LocalDate,
@@ -15,6 +18,7 @@ data class CalendarBookingRow(
     val type: BookingType,
     val status: BookingStatus,
     val cancellationReason: CancellationReason?,
+    val closureReason: String?,
     val originalBookingId: Long?,
     val originalLessonDate: LocalDate?,
 )

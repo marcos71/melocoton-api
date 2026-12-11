@@ -2,6 +2,7 @@ package ar.melocoton.makeups.application
 
 import ar.melocoton.auth.application.port.UserAccountRepository
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.bookings.domain.BookingStatusConflict
 import ar.melocoton.bookings.domain.CapacityFull
 import ar.melocoton.makeups.application.port.MakeupRequestQueries
@@ -38,6 +39,7 @@ class ResolveMakeupRequestConcurrencyTest(
     @Autowired private val students: StudentRepository,
     @Autowired private val slots: SlotRepository,
     @Autowired private val bookings: BookingRepository,
+    @Autowired private val closures: LessonClosureRepository,
     @Autowired private val requests: MakeupRequestRepository,
     @Autowired private val queries: MakeupRequestQueries,
     @Autowired private val accounts: UserAccountRepository,
@@ -49,11 +51,11 @@ class ResolveMakeupRequestConcurrencyTest(
     private val fixtures = SchemaFixtures(jdbc)
     private val lessonDate = LocalDate.of(2007, 5, 8)
     private val clock = Clock.fixed(LocalDateTime.of(2007, 5, 2, 12, 0).atZone(WorkshopTime.ZONE).toInstant(), WorkshopTime.ZONE)
-    private val busyDates = StudentBusyDates(bookings, slots)
+    private val busyDates = StudentBusyDates(bookings, slots, closures)
     private val resolve = ResolveMakeupRequest(
-        students, slots, bookings, requests, queries, accounts, settings, busyDates, { }, AfterCommit { it() }, clock,
+        students, slots, bookings, closures, requests, queries, accounts, settings, busyDates, { }, AfterCommit { it() }, clock,
     )
-    private val requestMakeup = RequestMakeup(students, slots, bookings, requests, queries, settings, eligibility, busyDates, clock)
+    private val requestMakeup = RequestMakeup(students, slots, bookings, closures, requests, queries, settings, eligibility, busyDates, clock)
 
     private fun concurrently(tasks: List<() -> Unit>): List<Result<Unit>> {
         val barrier = CyclicBarrier(tasks.size)
@@ -128,7 +130,7 @@ class ResolveMakeupRequestConcurrencyTest(
 
     @Test
     fun `DI142_twoAcceptsOfTheSameCounterProposal`() {
-        val respond = RespondToCounterProposal(students, slots, bookings, requests, queries, busyDates, clock)
+        val respond = RespondToCounterProposal(students, slots, bookings, closures, requests, queries, busyDates, clock)
         repeat(3) {
             withSlot { slotId ->
                 val student = fixtures.monthlyStudent(slotId)

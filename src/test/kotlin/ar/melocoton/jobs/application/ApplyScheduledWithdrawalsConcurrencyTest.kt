@@ -1,6 +1,7 @@
 package ar.melocoton.jobs.application
 
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.makeups.application.port.MakeupRequestRepository
 import ar.melocoton.payments.application.port.PaymentQueries
 import ar.melocoton.schema.SchemaFixtures
@@ -37,6 +38,7 @@ class ApplyScheduledWithdrawalsConcurrencyTest(
     @Autowired private val studentQueries: StudentQueries,
     @Autowired private val slots: SlotRepository,
     @Autowired private val bookings: BookingRepository,
+    @Autowired private val closures: LessonClosureRepository,
     @Autowired private val makeupRequests: MakeupRequestRepository,
     @Autowired private val audit: StudentAuditRepository,
     @Autowired private val payments: PaymentQueries,
@@ -49,8 +51,8 @@ class ApplyScheduledWithdrawalsConcurrencyTest(
     private val effectiveDate = LocalDate.of(2008, 4, 1)
     private val clock = Clock.fixed(LocalDateTime.of(effectiveDate, java.time.LocalTime.NOON).atZone(WorkshopTime.ZONE).toInstant(), WorkshopTime.ZONE)
     private val job = ApplyScheduledWithdrawals(students, slots, bookings, makeupRequests, audit, runner, clock)
-    private val cancelSchedule = CancelScheduledWithdrawal(students, studentQueries, slots, bookings, audit, payments, settings, clock)
-    private val extendWindow = ExtendFixedBookingWindow(students, slots, bookings, settings, clock)
+    private val cancelSchedule = CancelScheduledWithdrawal(students, studentQueries, slots, bookings, closures, audit, payments, settings, clock)
+    private val extendWindow = ExtendFixedBookingWindow(students, slots, bookings, closures, settings, clock)
 
     private fun <T> withScheduledStudent(block: (student: Long) -> T): T {
         val slot = fixtures.slot()

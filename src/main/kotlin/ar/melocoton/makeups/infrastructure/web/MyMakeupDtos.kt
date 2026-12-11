@@ -103,6 +103,8 @@ data class CalendarBookingResponse(
     val type: BookingType,
     val status: BookingStatus,
     val cancellationReason: CancellationReason?,
+    @field:Schema(nullable = true, description = "Why the workshop closed the lesson, as the teacher wrote it; only when cancellationReason is WORKSHOP_CLOSURE (RF-51)")
+    val closureReason: String?,
     @field:Schema(description = "The absence a make-up recovers; null for any other booking")
     val originalBookingId: Long?,
     @field:Schema(type = "string", format = "date", nullable = true, description = "Date of that absence")
@@ -117,7 +119,7 @@ data class CalendarResponse(val bookings: List<CalendarBookingResponse>)
 fun List<CalendarBooking>.toResponse() = CalendarResponse(
     map {
         CalendarBookingResponse(
-            it.id, it.lessonDate, it.startTime, it.endTime, it.type, it.status, it.cancellationReason,
+            it.id, it.lessonDate, it.startTime, it.endTime, it.type, it.status, it.cancellationReason, it.closureReason,
             it.originalBookingId, it.originalLessonDate, it.requestDeadline,
         )
     },

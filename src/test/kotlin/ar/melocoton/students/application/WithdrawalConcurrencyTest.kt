@@ -3,6 +3,7 @@ package ar.melocoton.students.application
 import ar.melocoton.auth.application.port.UserAccountRepository
 import ar.melocoton.bookings.application.BookDropInClass
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.makeups.application.ResolveMakeupRequest
 import ar.melocoton.makeups.application.StudentBusyDates
 import ar.melocoton.makeups.application.port.MakeupRequestQueries
@@ -49,6 +50,7 @@ class WithdrawalConcurrencyTest(
     @Autowired private val studentQueries: StudentQueries,
     @Autowired private val slots: SlotRepository,
     @Autowired private val bookings: BookingRepository,
+    @Autowired private val closures: LessonClosureRepository,
     @Autowired private val requests: MakeupRequestRepository,
     @Autowired private val requestQueries: MakeupRequestQueries,
     @Autowired private val withdrawalRequests: WithdrawalRequestRepository,
@@ -95,7 +97,7 @@ class WithdrawalConcurrencyTest(
     @Test
     fun `RF22_withdrawalRacingAMakeupApproval_noScheduledBookingSurvives`() {
         val resolve = ResolveMakeupRequest(
-            students, slots, bookings, requests, requestQueries, accounts, settings, StudentBusyDates(bookings, slots),
+            students, slots, bookings, closures, requests, requestQueries, accounts, settings, StudentBusyDates(bookings, slots, closures),
             { }, AfterCommit { it() }, clock,
         )
         repeat(3) {
@@ -119,7 +121,7 @@ class WithdrawalConcurrencyTest(
 
     @Test
     fun `RF22_withdrawalRacingADropInBooking_noScheduledBookingSurvives`() {
-        val book = BookDropInClass(students, slots, bookings, settings, payments, clock)
+        val book = BookDropInClass(students, slots, bookings, closures, settings, payments, clock)
         repeat(3) {
             withSlots(1) { (slot) ->
                 val student = fixtures.dropInStudent()

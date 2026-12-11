@@ -1,6 +1,7 @@
 package ar.melocoton.makeups.application
 
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.bookings.domain.Booking
 import ar.melocoton.makeups.application.port.MakeupRequestQueries
 import ar.melocoton.makeups.application.port.MakeupRequestRepository
@@ -36,6 +37,7 @@ class RespondToCounterProposal(
     private val students: StudentRepository,
     private val slots: SlotRepository,
     private val bookings: BookingRepository,
+    private val closures: LessonClosureRepository,
     private val requests: MakeupRequestRepository,
     private val queries: MakeupRequestQueries,
     private val busyDates: StudentBusyDates,
@@ -56,6 +58,7 @@ class RespondToCounterProposal(
         if (lesson.slotId != slot.id) throw MakeupRequestStatusConflict(CHANGED_MESSAGE)
         val target = TargetLesson(
             slot.id, slot.dayOfWeek, slot.active, lesson.date, slot.startTime, slot.endTime, bookings.occupancyOn(slot.id, lesson.date),
+            closures.exists(slot.id, lesson.date),
         )
         val valid = isValidTarget(
             target, busyDates.between(student, lesson.date, lesson.date, now), horizonEnd = null, lastLessonDate = student.lastLessonDate, now,

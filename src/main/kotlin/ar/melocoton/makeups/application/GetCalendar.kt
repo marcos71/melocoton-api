@@ -30,6 +30,8 @@ data class CalendarBooking(
     val type: BookingType,
     val status: BookingStatus,
     val cancellationReason: CancellationReason?,
+    /** The teacher's reason, only for a booking cancelled by a lesson closure (RF-51). */
+    val closureReason: String?,
     val originalBookingId: Long?,
     val originalLessonDate: LocalDate?,
     /** Only for an absence that can still be recovered. */
@@ -67,6 +69,6 @@ class GetCalendar(
     }
 
     private fun CalendarBookingRow.toCalendarBooking(status: BookingStatus, requestDeadline: LocalDate?) = CalendarBooking(
-        id, lessonDate, startTime, endTime, type, status, cancellationReason, originalBookingId, originalLessonDate, requestDeadline,
+        id, lessonDate, startTime, endTime, type, status, cancellationReason, closureReason, originalBookingId, originalLessonDate, requestDeadline,
     )
 }

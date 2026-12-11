@@ -1,5 +1,6 @@
 package ar.melocoton.bookings.application
 
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.bookings.application.port.TodayBooking
 import ar.melocoton.bookings.application.port.TodayBookingRow
 import ar.melocoton.bookings.application.port.TodayLesson
@@ -9,6 +10,7 @@ import ar.melocoton.bookings.application.port.TodayQueries
 import ar.melocoton.bookings.application.port.TodayStudent
 import ar.melocoton.bookings.application.port.TodayView
 import ar.melocoton.bookings.domain.BookingStatus
+import ar.melocoton.bookings.domain.LessonKey
 import ar.melocoton.bookings.domain.SlotSchedule
 import ar.melocoton.bookings.domain.allowedAttendanceMarks
 import ar.melocoton.bookings.domain.effectiveStatus
@@ -36,13 +38,15 @@ import java.time.LocalDateTime
  * CU-05 steps 1-4 and 2a-2b: today's lessons with their bookings, the students' active pieces and,
  * when there is no lesson today, the next one (RF-41, RF-42, RF-43). Every active slot of today's weekday
  * is listed, even without bookings (DI-102). Booking statuses are the effective ones (RN-21), so the view
- * is right after 23:59 even if the close-attendance job has not run. Lesson closures come with iteration 7.
+ * is right after 23:59 even if the close-attendance job has not run. A closed lesson is not given, so it is not listed
+ * and the next lesson skips it (RF-51, DI-102, DI-199).
  * Read only: each query is one round trip for all the lessons.
  */
 @Service
 class GetTodayView(
     private val slots: SlotRepository,
     private val queries: TodayQueries,
+    private val closures: LessonClosureRepository,
     private val payments: PaymentQueries,
     private val settings: SettingsRepository,
     private val clock: Clock,
@@ -52,8 +56,9 @@ class GetTodayView(
         val now = WorkshopTime.now(clock)
         val today = now.toLocalDate()
         val activeSlots = slots.findAll(SlotStatusFilter.ACTIVE)
+        val closed = closures.findClosedLessons(activeSlots.map { it.id }, today, to = null)
         val slotsToday = activeSlots
-            .filter { it.dayOfWeek == today.dayOfWeek }
+            .filter { it.dayOfWeek == today.dayOfWeek && LessonKey(it.id, today) !in closed }
             .sortedWith(compareBy({ it.startTime }, { it.id }))
 
         val bookingsBySlot = queries.findBookings(slotsToday.map { it.id }, today).groupBy { it.slotId }
@@ -63,7 +68,7 @@ class GetTodayView(
         val standings = standingsOf(viewer, studentIds, today)
 
         val lessons = slotsToday.map { toLesson(it, bookingsBySlot[it.id].orEmpty(), piecesByStudent, standings, now) }
-        val nextLesson = if (lessons.isEmpty()) nextLessonAfter(activeSlots.map { it.toSchedule() }, today) else null
+        val nextLesson = if (lessons.isEmpty()) nextLessonAfter(activeSlots.map { it.toSchedule() }, today, closed) else null
         return TodayView(today, lessons, nextLesson)
     }
 
@@ -77,7 +82,7 @@ class GetTodayView(
         val bookings = rows.map { it.toBooking(slot, piecesByStudent[it.studentId].orEmpty(), standings[it.studentId], now) }
         val lesson = lessonOf(
             slot.id, slot.dayOfWeek, slot.startTime, slot.endTime, Slot.CAPACITY, now.toLocalDate(),
-            occupancyOf(bookings.map { it.status }), now,
+            occupancyOf(bookings.map { it.status }), now, closed = false,
         )
         return TodayLesson(
             slotId = slot.id,

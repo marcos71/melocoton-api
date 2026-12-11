@@ -57,6 +57,21 @@ class MakeupRequestEndpointTest(
     private val november = YearMonth.of(2026, 11)
 
     @Test
+    fun `RN18_makeupRequestToClosedLessonIsRejected`() {
+        val studentId = student(october, november)
+        val original = absence(studentId)
+        fixtures.lessonClosure(fridaySlot, friday)
+        val before = requestCount()
+
+        api.post(api.studentSession(studentId), "/students/me/makeup-requests", requestBody(original)).andExpect {
+            status { isConflict() }
+            jsonPath("$.error.code") { value("invalid_target") }
+        }
+
+        assertThat(requestCount()).isEqualTo(before)
+    }
+
+    @Test
     fun `CP03_requestingAValidMakeupCreatesAPendingRequest`() {
         val studentId = student(october, november)
         val original = absence(studentId)

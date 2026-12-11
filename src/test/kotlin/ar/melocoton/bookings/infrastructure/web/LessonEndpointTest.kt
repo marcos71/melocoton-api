@@ -112,6 +112,30 @@ class LessonEndpointTest(
     }
 
     @Test
+    fun `RF51_lessonsMarkClosedLessonsAndSayWhetherTheyCanBeClosed`() {
+        val slotId = slot()
+        fixtures.lessonClosure(slotId, LocalDate.of(2026, 12, 1))
+
+        val result = lessons(lead, "from=2026-11-17&to=2027-02-02&slotId=$slotId").andExpect {
+            status { isOk() }
+            // Started: not closable. Open and inside the window: closable. Closed: not closable again.
+            jsonPath("$[0].lessonDate") { value("2026-11-17") }
+            jsonPath("$[0].closed") { value(false) }
+            jsonPath("$[0].closable") { value(false) }
+            jsonPath("$[1].lessonDate") { value("2026-11-24") }
+            jsonPath("$[1].closed") { value(false) }
+            jsonPath("$[1].closable") { value(true) }
+            jsonPath("$[2].lessonDate") { value("2026-12-01") }
+            jsonPath("$[2].closed") { value(true) }
+            jsonPath("$[2].closable") { value(false) }
+        }
+        // 2027-02-02 is after the window end (2027-01-31).
+        val last = bodyOf(result).values().last()
+        assertThat(last["lessonDate"].asString()).isEqualTo("2027-02-02")
+        assertThat(last["closable"].asBoolean()).isFalse()
+    }
+
+    @Test
     fun `DI43_anOverbookedLessonShowsZeroFreeSpotsAndTheOverbookedFlag`() {
         val slotId = slot()
         repeat(13) { book(slotId, "2026-11-24") }

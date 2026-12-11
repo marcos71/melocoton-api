@@ -119,6 +119,12 @@ interface BookingRepository {
     /** The slot's scheduled bookings of the given [types] on or after [fromDate], locked for update, by id (RF-06). */
     fun lockScheduledBySlot(slotId: Long, fromDate: LocalDate, types: Set<BookingType>): List<Booking>
 
+    /** Students with a scheduled booking in the lesson. Plain read, to know which students to lock first (RF-51). */
+    fun findScheduledStudentIdsOn(slotId: Long, lessonDate: LocalDate): Set<Long>
+
+    /** The lesson's scheduled bookings of every type, locked for update, by id (RF-51). */
+    fun lockScheduledByLesson(slotId: Long, lessonDate: LocalDate): List<Booking>
+
     /** Writes the state of bookings already loaded in this transaction. */
     fun saveAll(bookings: Collection<Booking>)
 

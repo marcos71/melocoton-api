@@ -95,3 +95,24 @@ class LateCancellationNotConfirmed : BusinessRuleViolation(
     kind = BusinessErrorKind.CONFLICT,
     details = LateCancellationDetails(requiresConfirmation = true),
 )
+
+/** The lesson was already closed by the workshop (RF-51, CU-19 1b): it cannot be closed again, nor booked. */
+class LessonAlreadyClosed : BusinessRuleViolation(
+    code = "lesson_already_closed",
+    message = "Esa clase ya está cerrada por el taller.",
+    kind = BusinessErrorKind.CONFLICT,
+)
+
+/** The closure reason is blank or too long (RF-51). */
+class InvalidClosureReason(message: String) : BusinessRuleViolation(
+    code = "validation_error",
+    message = message,
+    kind = BusinessErrorKind.INVALID,
+)
+
+/** An inactive slot has no lessons to close. The bookings domain cannot use the slots one (DI-21). */
+class LessonSlotInactive : BusinessRuleViolation(
+    code = "status_conflict",
+    message = "El turno está desactivado: no tiene clases para cerrar.",
+    kind = BusinessErrorKind.CONFLICT,
+)

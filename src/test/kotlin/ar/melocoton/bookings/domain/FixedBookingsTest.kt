@@ -22,7 +22,8 @@ class FixedBookingsTest {
         monthlyStart: LocalDate = longAgo,
         at: LocalDateTime = now,
         existing: List<ExistingBooking> = emptyList(),
-    ) = fixedBookingDates(day, LocalTime.parse(start), monthlyStart, at, windowEnd, existing)
+        closedDates: Set<LocalDate> = emptySet(),
+    ) = fixedBookingDates(day, LocalTime.parse(start), monthlyStart, at, windowEnd, existing, closedDates)
 
     // ---- RollingWindow ----
 
@@ -116,6 +117,13 @@ class FixedBookingsTest {
         assertThat(result).contains(date("2026-12-01")).doesNotContain(date("2026-12-08"))
     }
 
+    @Test
+    fun `DI198_generationSkipsClosedDates`() {
+        val result = dates(closedDates = setOf(date("2026-12-08"), date("2026-12-15")))
+
+        assertThat(result).doesNotContain(date("2026-12-08"), date("2026-12-15")).hasSize(8)
+    }
+
     // ---- lesson time ----
 
     @Test
@@ -135,7 +143,15 @@ class FixedBookingsTest {
         until: LocalDate,
         monthlyStart: LocalDate = longAgo,
         existing: List<ExistingBooking> = emptyList(),
-    ) = projectedFixedLessonDates(DayOfWeek.TUESDAY, LocalTime.of(18, 0), monthlyStart, now, from, until, existing)
+        closedDates: Set<LocalDate> = emptySet(),
+    ) = projectedFixedLessonDates(DayOfWeek.TUESDAY, LocalTime.of(18, 0), monthlyStart, now, from, until, existing, closedDates)
+
+    @Test
+    fun `DI198_projectionSkipsClosedDates`() {
+        val result = projected(until = date("2026-12-15"), closedDates = setOf(date("2026-12-01")))
+
+        assertThat(result).containsExactlyInAnyOrder(date("2026-11-24"), date("2026-12-08"), date("2026-12-15"))
+    }
 
     @Test
     fun `DI165_projectsTheFixedWeekdayBeyondTheGeneratedWindow`() {

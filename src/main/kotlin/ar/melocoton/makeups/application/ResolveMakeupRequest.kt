@@ -2,6 +2,7 @@ package ar.melocoton.makeups.application
 
 import ar.melocoton.auth.application.port.UserAccountRepository
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.bookings.domain.Booking
 import ar.melocoton.bookings.domain.requireFreePlace
 import ar.melocoton.makeups.application.port.CounterProposalNotice
@@ -44,6 +45,7 @@ class ResolveMakeupRequest(
     private val students: StudentRepository,
     private val slots: SlotRepository,
     private val bookings: BookingRepository,
+    private val closures: LessonClosureRepository,
     private val requests: MakeupRequestRepository,
     private val queries: MakeupRequestQueries,
     private val accounts: UserAccountRepository,
@@ -142,8 +144,9 @@ class ResolveMakeupRequest(
         }
     }
 
-    private fun targetLesson(slot: Slot, date: LocalDate, occupancy: Int) =
-        TargetLesson(slot.id, slot.dayOfWeek, slot.active, date, slot.startTime, slot.endTime, occupancy)
+    private fun targetLesson(slot: Slot, date: LocalDate, occupancy: Int) = TargetLesson(
+        slot.id, slot.dayOfWeek, slot.active, date, slot.startTime, slot.endTime, occupancy, closures.exists(slot.id, date),
+    )
 
     private fun detailAt(requestId: Long, now: LocalDateTime): MakeupRequestView =
         checkNotNull(queries.findDetail(requestId)) { "Request $requestId disappeared" }.viewAt(now)

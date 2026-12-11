@@ -1,6 +1,7 @@
 package ar.melocoton.bookings.application
 
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.bookings.application.port.TodayLesson
 import ar.melocoton.bookings.application.port.TodayQueries
 import ar.melocoton.bookings.domain.AttendanceMark
@@ -38,6 +39,7 @@ import java.time.ZoneOffset
 class GetTodayViewTest(
     @Autowired private val slots: SlotRepository,
     @Autowired private val queries: TodayQueries,
+    @Autowired private val closures: LessonClosureRepository,
     @Autowired private val bookings: BookingRepository,
     @Autowired private val students: StudentRepository,
     @Autowired private val payments: PaymentQueries,
@@ -50,7 +52,7 @@ class GetTodayViewTest(
 
     private fun useCaseAt(time: String): GetTodayView {
         val instant = LocalDateTime.parse("${today}T$time").atZone(WorkshopTime.ZONE).toInstant()
-        return GetTodayView(slots, queries, payments, settings, Clock.fixed(instant, ZoneOffset.UTC))
+        return GetTodayView(slots, queries, closures, payments, settings, Clock.fixed(instant, ZoneOffset.UTC))
     }
 
     private fun slot(day: Int = thursday, start: String = "18:00", end: String = "20:00"): Long = jdbc.queryForObject(

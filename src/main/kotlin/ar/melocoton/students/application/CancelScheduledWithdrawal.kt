@@ -2,6 +2,7 @@ package ar.melocoton.students.application
 
 import ar.melocoton.bookings.application.FixedBookingGeneration
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.bookings.domain.RollingWindow
 import ar.melocoton.payments.application.port.PaymentQueries
 import ar.melocoton.settings.application.port.SettingsRepository
@@ -32,12 +33,13 @@ class CancelScheduledWithdrawal(
     private val studentQueries: StudentQueries,
     private val slots: SlotRepository,
     bookings: BookingRepository,
+    closures: LessonClosureRepository,
     private val audit: StudentAuditRepository,
     private val payments: PaymentQueries,
     private val settings: SettingsRepository,
     private val clock: Clock,
 ) {
-    private val generation = FixedBookingGeneration(bookings)
+    private val generation = FixedBookingGeneration(bookings, closures)
 
     /** @throws ar.melocoton.students.domain.WithdrawalNotScheduled the student has no scheduled withdrawal or it is already in effect */
     @Transactional

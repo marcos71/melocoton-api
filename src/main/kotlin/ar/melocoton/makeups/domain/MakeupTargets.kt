@@ -14,6 +14,7 @@ data class TargetLesson(
     val startTime: LocalTime,
     val endTime: LocalTime,
     val occupancy: Int,
+    val closed: Boolean,
 ) {
     val startsAt: LocalDateTime get() = LocalDateTime.of(lessonDate, startTime)
 }
@@ -64,6 +65,7 @@ private fun targetViolation(
     now: LocalDateTime,
 ): InvalidTarget? = when {
     !lesson.slotActive -> InvalidTarget("Esa clase ya no está disponible.")
+    lesson.closed -> InvalidTarget("Esa clase está cerrada por el taller.")
     lesson.lessonDate.dayOfWeek != lesson.slotDay -> InvalidTarget("La fecha no corresponde al día de esa clase.")
     lesson.startsAt <= now -> InvalidTarget("Esa clase ya empezó.")
     horizonEnd != null && lesson.lessonDate > horizonEnd ->

@@ -73,6 +73,17 @@ class SchemaFixtures(private val jdbc: JdbcTemplate) {
         studentId, slotId, date, type, status, originalBookingId, cancellationReason, lateCancellation,
     )
 
+    /** A lesson closed by the workshop (RF-51). Its author is a new lead teacher unless [createdBy] is given. */
+    fun lessonClosure(
+        slotId: Long,
+        date: LocalDate,
+        reason: String = "Feriado",
+        createdBy: Long = user("LEAD_TEACHER"),
+    ): Long = id(
+        "INSERT INTO lesson_closure (slot_id, lesson_date, reason, created_by, created_at) VALUES (?, ?, ?, ?, now()) RETURNING id",
+        slotId, date, reason, createdBy,
+    )
+
     fun makeupRequest(
         studentId: Long,
         originalBookingId: Long,

@@ -63,6 +63,26 @@ class CalendarEndpointTest(
     }
 
     @Test
+    fun `RF51_closedLessonShowsTheTeachersReason`() {
+        val slot = fixtures.slot()
+        val studentId = api.monthlyStudent()
+        val date = LocalDate.of(2026, 11, 24)
+        val earlier = fixtures.booking(studentId, slot, status = "CANCELLED", cancellationReason = "STUDENT", date = date)
+        val closed = fixtures.booking(studentId, slot, status = "CANCELLED", cancellationReason = "WORKSHOP_CLOSURE", date = date)
+        fixtures.lessonClosure(slot, date, reason = "Corte de luz")
+
+        api.get(api.studentSession(studentId), "/students/me/calendar?month=2026-11").andExpect {
+            status { isOk() }
+            jsonPath("$.bookings.length()") { value(2) }
+            jsonPath("$.bookings[0].id") { value(earlier) }
+            jsonPath("$.bookings[0].closureReason") { value(null) }
+            jsonPath("$.bookings[1].id") { value(closed) }
+            jsonPath("$.bookings[1].cancellationReason") { value("WORKSHOP_CLOSURE") }
+            jsonPath("$.bookings[1].closureReason") { value("Corte de luz") }
+        }
+    }
+
+    @Test
     fun `CP05_anAbsenceOverThreeMonthsReadsNotRecoverable`() {
         val slot = fixtures.slot()
         val studentId = api.monthlyStudent(start = LocalDate.of(2026, 3, 1))

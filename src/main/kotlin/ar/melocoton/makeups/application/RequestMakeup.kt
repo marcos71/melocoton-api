@@ -1,6 +1,7 @@
 package ar.melocoton.makeups.application
 
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.bookings.domain.requireFreePlace
 import ar.melocoton.makeups.application.port.MakeupRequestQueries
 import ar.melocoton.makeups.application.port.MakeupRequestRepository
@@ -34,6 +35,7 @@ class RequestMakeup(
     private val students: StudentRepository,
     private val slots: SlotRepository,
     private val bookings: BookingRepository,
+    private val closures: LessonClosureRepository,
     private val requests: MakeupRequestRepository,
     private val queries: MakeupRequestQueries,
     private val settings: SettingsRepository,
@@ -58,7 +60,9 @@ class RequestMakeup(
 
         val slot = slots.findById(targetSlotId) ?: throw SlotNotFound()
         val occupancy = bookings.occupancyOn(slot.id, targetDate)
-        val target = TargetLesson(slot.id, slot.dayOfWeek, slot.active, targetDate, slot.startTime, slot.endTime, occupancy)
+        val target = TargetLesson(
+            slot.id, slot.dayOfWeek, slot.active, targetDate, slot.startTime, slot.endTime, occupancy, closures.exists(slot.id, targetDate),
+        )
         val busy = busyDates.between(student, targetDate, targetDate, now)
         requireValidTarget(
             target, busy, horizonEnd(now.toLocalDate(), settings.get().makeupHorizonDays), student.lastLessonDate, now,

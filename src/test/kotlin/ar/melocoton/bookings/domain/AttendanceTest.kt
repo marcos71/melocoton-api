@@ -211,11 +211,11 @@ class AttendanceTest {
             SlotSchedule(4, DayOfWeek.SATURDAY, LocalTime.of(9, 0), LocalTime.of(11, 0)),
         )
 
-        val next = nextLessonAfter(schedules, lessonDate)
+        val next = nextLessonAfter(schedules, lessonDate, closed = emptySet())
 
         // The Thursday slot of the same date is excluded: its next lesson is a week away.
         assertThat(next).isEqualTo(NextLesson(3, LocalDate.of(2026, 11, 21), LocalTime.of(9, 0), LocalTime.of(11, 0)))
-        assertThat(nextLessonAfter(emptyList(), lessonDate)).isNull()
+        assertThat(nextLessonAfter(emptyList(), lessonDate, closed = emptySet())).isNull()
     }
 
     @Test

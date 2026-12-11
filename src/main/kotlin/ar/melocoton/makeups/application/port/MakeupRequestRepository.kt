@@ -47,6 +47,12 @@ interface MakeupRequestRepository {
      */
     fun findOpenStudentIdsTargeting(slotId: Long): Set<Long>
 
+    /**
+     * Students whose request, as stored, is open and would book exactly the lesson [lessonDate] of [slotId]: pending
+     * with that target, or counter-proposed with that proposal (RF-51). Plain read, to know which students to lock first.
+     */
+    fun findOpenStudentIdsTargetingLesson(slotId: Long, lessonDate: LocalDate): Set<Long>
+
     /** The request that created the make-up booking, locked for update. */
     fun lockByMakeupBookingId(bookingId: Long): MakeupRequest?
 
