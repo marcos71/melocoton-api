@@ -1,6 +1,7 @@
 package ar.melocoton.students.application.port
 
 import ar.melocoton.auth.domain.EmailOwner
+import ar.melocoton.pieces.domain.PieceStatus
 import ar.melocoton.students.domain.StudentFilter
 import ar.melocoton.students.domain.StudentStatusFilter
 import java.time.LocalDate
@@ -28,8 +29,17 @@ interface StudentQueries {
      */
     fun findUpcomingLessons(id: Long, fromDate: LocalDate): List<UpcomingLesson>
 
+    /** Same as [findUpcomingLessons] without [limit], but returns only the first [limit] lessons. */
+    fun findUpcomingLessons(id: Long, fromDate: LocalDate, limit: Int): List<UpcomingLesson>
+
     /** The student's pieces that are not Finished and not voided, oldest first (CU-11 2a, RN-20). */
     fun findUnfinishedPieces(studentId: Long): List<UnfinishedPiece>
+
+    /**
+     * How many non-voided pieces (RN-20) the student has in each status, Finished included. A status with no pieces
+     * is absent from the map.
+     */
+    fun countPiecesByStatus(studentId: Long): Map<PieceStatus, Int>
 
     /** The student account with this email, ignoring case. Null when none (DI-59). */
     fun findOwnerByEmail(email: String): EmailOwner?

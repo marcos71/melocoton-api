@@ -3289,6 +3289,38 @@
         "tags" : [ "Students" ]
       }
     },
+    "/api/v1/students/me" : {
+      "get" : {
+        "operationId" : "getMyProfile",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MyProfileResponse"
+                }
+              }
+            },
+            "description" : "Name, email, phone, enrollment type and fixed slot"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The student's own data (CU-21 step 4; D-33)",
+        "tags" : [ "My home" ]
+      }
+    },
     "/api/v1/students/me/bookings/{bookingId}/cancel" : {
       "post" : {
         "description" : "At least 24 hours before the lesson the month's make-up is returned. Less than that answers 409 late_cancellation_not_confirmed with details.requiresConfirmation; sending acceptLateCancellation true cancels it, the month's make-up is not returned and the absence becomes not recoverable.",
@@ -3412,6 +3444,39 @@
         } ],
         "summary" : "The student's bookings of a month (CU-06, RF-12)",
         "tags" : [ "My make-ups" ]
+      }
+    },
+    "/api/v1/students/me/home" : {
+      "get" : {
+        "description" : "The next lesson is the student's next scheduled booking that has not started, of any type (DI-221).",
+        "operationId" : "getMyHome",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudentHomeResponse"
+                }
+              }
+            },
+            "description" : "The home"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The home: next lesson, pieces by status and payment standing (CU-21 1-2, 2a; RF-55; DI-203)",
+        "tags" : [ "My home" ]
       }
     },
     "/api/v1/students/me/makeup-candidates" : {
@@ -7211,6 +7276,32 @@
         },
         "required" : [ "items" ]
       },
+      "MyProfileResponse" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          },
+          "enrollmentType" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY", "DROP_IN" ]
+          },
+          "fixedSlot" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/FixedSlotResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "email", "enrollmentType", "name", "phone" ]
+      },
       "MyWithdrawalRequestsResponse" : {
         "type" : "object",
         "properties" : {
@@ -7769,6 +7860,20 @@
           }
         },
         "required" : [ "pieces" ]
+      },
+      "PieceCountResponse" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "IN_PROGRESS", "BISQUE_FIRED", "GLAZED", "FINISHED" ]
+          }
+        },
+        "required" : [ "count", "status" ]
       },
       "PieceDetailResponse" : {
         "type" : "object",
@@ -8371,6 +8476,41 @@
           }
         },
         "required" : [ "active", "id", "name", "phone" ]
+      },
+      "StudentHomeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "nextLesson" : {
+            "description" : "Null when the student has no scheduled lesson ahead (CU-21 2a). A closed lesson is never given (DI-199)",
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/UpcomingLessonResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "owedMonths" : {
+            "type" : "array",
+            "description" : "Months owed, oldest first; empty when up to date or without standing",
+            "items" : {
+              "type" : "string",
+              "example" : "2026-10",
+              "pattern" : "^\\d{4}-\\d{2}$"
+            }
+          },
+          "paymentStanding" : {
+            "type" : [ "string", "null" ],
+            "description" : "Al día or Adeuda (RN-12). Null only when the student has no monthly span at all, current or closed (DI-111, DI-174)",
+            "enum" : [ "UP_TO_DATE", "IN_ARREARS" ]
+          },
+          "pieceCounts" : {
+            "type" : "array",
+            "description" : "Always the four statuses, in lifecycle order, with 0 where there are none; voided pieces are not counted (DI-222)",
+            "items" : {
+              "$ref" : "#/components/schemas/PieceCountResponse"
+            }
+          }
+        },
+        "required" : [ "owedMonths", "pieceCounts" ]
       },
       "StudentItemResponse" : {
         "type" : "object",
