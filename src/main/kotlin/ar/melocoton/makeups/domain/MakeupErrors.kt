@@ -6,10 +6,10 @@ import ar.melocoton.shared.domain.InArrearsDetails
 import ar.melocoton.shared.domain.inSpanish
 import java.time.YearMonth
 
-/** The absence is not a fixed-booking absence marked as recoverable (RN-13, CU-07 1a). */
+/** The booking is not a recoverable absence, nor a closed lesson with its exceptional make-up free (RN-13, RF-63, CU-07 1a). */
 class AbsenceNotRecoverable : BusinessRuleViolation(
     code = "absence_not_recoverable",
-    message = "Esa ausencia no es recuperable.",
+    message = "Esa clase no se puede recuperar.",
     kind = BusinessErrorKind.CONFLICT,
 )
 

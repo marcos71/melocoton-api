@@ -6,7 +6,7 @@ import ar.melocoton.bookings.domain.BookingType
 import ar.melocoton.bookings.domain.CancellationReason
 import ar.melocoton.bookings.domain.effectiveAbsenceStatus
 import ar.melocoton.bookings.domain.effectiveStatus
-import ar.melocoton.bookings.domain.requestDeadline
+import ar.melocoton.bookings.domain.visibleRequestDeadline
 import ar.melocoton.makeups.application.port.CalendarBookingRow
 import ar.melocoton.makeups.application.port.CalendarQueries
 import ar.melocoton.makeups.application.port.MakeupRequestQueries
@@ -34,7 +34,7 @@ data class CalendarBooking(
     val closureReason: String?,
     val originalBookingId: Long?,
     val originalLessonDate: LocalDate?,
-    /** Only for an absence that can still be recovered. */
+    /** Only for an absence that can still be recovered, or a closed lesson whose exceptional make-up is available (RF-13, RF-63). */
     val requestDeadline: LocalDate?,
 )
 
@@ -61,10 +61,11 @@ class GetCalendar(
                 row.id, effectiveStatus(row.status, row.lessonDate, now), row.lessonDate, makeups,
                 row.id == openRequestOriginalId, maxAgeMonths, now,
             )
-            row.toCalendarBooking(
-                status,
-                requestDeadline = if (status == BookingStatus.ABSENT_RECOVERABLE) requestDeadline(row.lessonDate, maxAgeMonths) else null,
+            val requestDeadline = visibleRequestDeadline(
+                row.id, row.type, row.cancellationReason, status, row.lessonDate, makeups,
+                row.id == openRequestOriginalId, maxAgeMonths, now,
             )
+            row.toCalendarBooking(status, requestDeadline)
         }
     }
 

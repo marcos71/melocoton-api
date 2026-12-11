@@ -1,5 +1,8 @@
 package ar.melocoton.makeups.infrastructure.persistence
 
+import ar.melocoton.bookings.domain.BookingType
+import ar.melocoton.bookings.domain.CancellationReason
+import ar.melocoton.bookings.domain.makeupCandidateKind
 import ar.melocoton.makeups.application.port.MakeupRequestQueries
 import ar.melocoton.makeups.application.port.MakeupRequestRow
 import ar.melocoton.makeups.domain.MakeupRequestStatus
@@ -35,6 +38,7 @@ class MakeupRequestQueriesJdbc(private val jdbc: JdbcTemplate) : MakeupRequestQu
     private fun select(condition: String, order: String, vararg args: Any): List<MakeupRequestRow> =
         jdbc.query(
             """SELECT $REQUEST_COLUMNS, u.name AS student_name, ob.lesson_date AS original_lesson_date,
+                      ob.type AS original_type, ob.cancellation_reason AS original_cancellation_reason,
                       os.start_time AS original_start_time, ts.end_time AS target_end_time,
                       ps.end_time AS proposed_end_time
                FROM $REQUEST_JOINS
@@ -55,6 +59,10 @@ class MakeupRequestQueriesJdbc(private val jdbc: JdbcTemplate) : MakeupRequestQu
                 originalStartTime = rs.getObject("original_start_time", LocalTime::class.java),
                 targetEndTime = rs.getObject("target_end_time", LocalTime::class.java),
                 proposedEndTime = rs.getObject("proposed_end_time", LocalTime::class.java),
+                originalKind = makeupCandidateKind(
+                    BookingType.valueOf(rs.getString("original_type")),
+                    rs.getString("original_cancellation_reason")?.let(CancellationReason::valueOf),
+                ),
             )
         }
     }

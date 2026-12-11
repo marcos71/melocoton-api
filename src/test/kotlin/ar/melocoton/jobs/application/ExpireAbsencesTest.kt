@@ -69,6 +69,21 @@ class ExpireAbsencesTest(
     }
 
     @Test
+    fun `RF63_expireAbsencesLeavesExceptionalOriginalsCancelled`() {
+        val student = student()
+        val closed = fixtures.booking(
+            student.id, student.slot, status = "CANCELLED", cancellationReason = "WORKSHOP_CLOSURE", date = oldAbsenceDate,
+        )
+        val expired = absence(student, oldAbsenceDate.plusDays(7))
+
+        val result = job().expire()
+
+        assertThat(result.affected).isEqualTo(1)
+        assertThat(statusOf(closed)).isEqualTo("CANCELLED")
+        assertThat(statusOf(expired)).isEqualTo("NOT_RECOVERABLE")
+    }
+
+    @Test
     fun `RF60_absenceWithOpenRequest_staysRecoverable`() {
         val student = student()
         val protected = absence(student)

@@ -1,5 +1,6 @@
 package ar.melocoton.makeups.infrastructure.web
 
+import ar.melocoton.bookings.domain.MakeupCandidateKind
 import ar.melocoton.makeups.application.MakeupRequestDetail
 import ar.melocoton.makeups.application.MakeupRequestView
 import ar.melocoton.makeups.domain.MakeupRequestStatus
@@ -15,11 +16,13 @@ import java.time.YearMonth
 
 private const val TIME_EXAMPLE = "18:00"
 
-/** The absence the request wants to recover. */
+/** The absence, or closed lesson, the request wants to recover. */
 data class OriginalLessonResponse(
     val bookingId: Long,
     @field:Schema(type = "string", format = "date")
     val lessonDate: LocalDate,
+    @field:Schema(description = "EXCEPTIONAL when the original is a lesson closed by the workshop (RF-63)")
+    val kind: MakeupCandidateKind,
 )
 
 /** A lesson of a request: the one asked for, or the one the teacher proposed. */
@@ -58,7 +61,7 @@ fun MakeupRequestView.toResponse(): MakeupRequestResponse {
         studentId = request.studentId,
         status = status,
         closeReason = closeReason,
-        original = OriginalLessonResponse(request.originalBookingId, row.originalLessonDate),
+        original = OriginalLessonResponse(request.originalBookingId, row.originalLessonDate, row.originalKind),
         target = RequestedLessonResponse(request.targetSlotId, request.targetDate, request.targetStartsAt.toLocalTime()),
         proposed = request.proposedStartsAt?.let {
             RequestedLessonResponse(checkNotNull(request.proposedSlotId), it.toLocalDate(), it.toLocalTime())

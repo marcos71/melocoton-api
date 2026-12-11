@@ -87,6 +87,24 @@ class CloseAttendanceTest(
     }
 
     @Test
+    fun `RF63_unrecordedExceptionalIsConsumedWithoutTouchingTheMonth`() {
+        val slot = fixtures.slot()
+        val student = fixtures.monthlyStudent(slot)
+        val closed = fixtures.booking(
+            student, slot, status = "CANCELLED", cancellationReason = "WORKSHOP_CLOSURE", date = LocalDate.of(2005, 4, 12),
+        )
+        val sameMonthAbsence = fixtures.booking(student, slot, status = "ABSENT_RECOVERABLE", date = LocalDate.of(2005, 4, 19))
+        val makeup = fixtures.booking(student, slot, type = "MAKEUP", originalBookingId = closed, date = today)
+
+        val first = closeAt(LocalTime.of(23, 59))
+        val second = closeAt(LocalTime.of(23, 59))
+
+        assertThat(first.affected).isEqualTo(1)
+        assertThat(second.affected).isZero()
+        assertThat(statuses(makeup, closed, sameMonthAbsence)).containsExactly("UNRECORDED", "CANCELLED", "ABSENT_RECOVERABLE")
+    }
+
+    @Test
     fun `CP13_dropInWithoutAttendanceIsUnrecorded`() {
         val dropIn = booking(today, type = "DROP_IN")
 

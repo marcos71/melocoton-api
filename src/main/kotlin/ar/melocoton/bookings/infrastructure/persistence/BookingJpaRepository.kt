@@ -63,6 +63,13 @@ interface BookingJpaRepository : JpaRepository<BookingEntity, Long> {
 
     fun findByStudentIdAndTypeAndStatus(studentId: Long, type: BookingType, status: BookingStatus): List<BookingEntity>
 
+    fun findByStudentIdAndTypeAndStatusAndCancellationReason(
+        studentId: Long,
+        type: BookingType,
+        status: BookingStatus,
+        cancellationReason: CancellationReason,
+    ): List<BookingEntity>
+
     fun findByStudentIdAndTypeAndStatusIn(studentId: Long, type: BookingType, statuses: Collection<BookingStatus>): List<BookingEntity>
 
     @Query(

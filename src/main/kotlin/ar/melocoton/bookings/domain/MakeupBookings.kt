@@ -19,7 +19,7 @@ fun requestDeadline(lessonDate: LocalDate, absenceMaxAgeMonths: Int): LocalDate 
 fun isLateCancellation(lessonDate: LocalDate, slotStartTime: LocalTime, now: LocalDateTime): Boolean =
     now.plusHours(LATE_CANCELLATION_HOURS).isAfter(LocalDateTime.of(lessonDate, slotStartTime))
 
-/** What a month's make-up entitlement is doing (RN-01). */
+/** The state of a make-up right: a month's (RN-01) or an exceptional one (D-36). */
 enum class MakeupEntitlementStatus { AVAILABLE, RESERVED, CONSUMED, EXPIRED }
 
 /** A make-up booking with the date of the absence it makes up, as the entitlement rules need it. */
@@ -30,6 +30,8 @@ data class MakeupRecord(
     val lessonDate: LocalDate,
     val status: BookingStatus,
     val lateCancellation: Boolean,
+    /** True when the original is an exceptional one (D-36): the make-up never uses a month's entitlement. */
+    val exceptional: Boolean = false,
 ) {
     /** The make-up uses the entitlement of the month of the absence, not of its own lesson (RN-01). */
     val entitlementMonth: YearMonth = YearMonth.from(originalLessonDate)
@@ -37,17 +39,20 @@ data class MakeupRecord(
 
 private val CONSUMING_STATUSES = setOf(BookingStatus.PRESENT, BookingStatus.ABSENT, BookingStatus.UNRECORDED)
 
-private fun MakeupRecord.statusAt(now: LocalDateTime): BookingStatus =
+internal fun MakeupRecord.statusAt(now: LocalDateTime): BookingStatus =
     effectiveStatus(status, lessonDate, now)
 
-private fun MakeupRecord.consumesEntitlement(now: LocalDateTime): Boolean {
+internal fun MakeupRecord.consumesEntitlement(now: LocalDateTime): Boolean {
     val current = statusAt(now)
     return current in CONSUMING_STATUSES || (current == BookingStatus.CANCELLED && lateCancellation)
 }
 
-/** RN-01: whether [month]'s entitlement is used, reserved or available. Never EXPIRED: that is only shown (see [monthEntitlementStatus]). */
+/**
+ * RN-01: whether [month]'s entitlement is used, reserved or available. Never EXPIRED: that is only shown (see
+ * [monthEntitlementStatus]). Exceptional make-ups do not count (RF-63, D-36).
+ */
 fun entitlementStatusOf(month: YearMonth, makeups: Collection<MakeupRecord>, now: LocalDateTime): MakeupEntitlementStatus {
-    val ofMonth = makeups.filter { it.entitlementMonth == month }
+    val ofMonth = makeups.filter { !it.exceptional && it.entitlementMonth == month }
     return when {
         ofMonth.any { it.consumesEntitlement(now) } -> MakeupEntitlementStatus.CONSUMED
         ofMonth.any { it.statusAt(now) == BookingStatus.SCHEDULED } -> MakeupEntitlementStatus.RESERVED

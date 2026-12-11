@@ -3416,7 +3416,7 @@
     },
     "/api/v1/students/me/makeup-candidates" : {
       "get" : {
-        "description" : "Only absences of a fixed booking whose make-up right is not consumed and whose window has not closed. Empty for a drop-in student.",
+        "description" : "Absences of a fixed booking whose make-up right is not consumed and whose window has not closed, and closed lessons with an available exceptional make-up (RF-63). Empty for a drop-in student.",
         "operationId" : "getMyMakeupCandidates",
         "responses" : {
           "200" : {
@@ -3430,7 +3430,7 @@
                 }
               }
             },
-            "description" : "The absences, oldest first"
+            "description" : "The candidates, oldest lesson first"
           },
           "429" : {
             "content" : {
@@ -3446,7 +3446,7 @@
         "security" : [ {
           "bearerAuth" : [ ]
         } ],
-        "summary" : "The absences the student can still recover (CU-07 step 1, RF-14)",
+        "summary" : "The absences and closed lessons the student can still recover (CU-07 step 1, RF-13, RF-14, RF-63)",
         "tags" : [ "My make-ups" ]
       }
     },
@@ -3573,7 +3573,7 @@
                 }
               }
             },
-            "description" : "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists. invalid_target. capacity_full: no place left"
+            "description" : "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable: not a recoverable absence, or an exceptional make-up that is reserved or used. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists. invalid_target. capacity_full: no place left"
           },
           "429" : {
             "content" : {
@@ -3861,7 +3861,7 @@
                 }
               }
             },
-            "description" : "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists"
+            "description" : "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable: not a recoverable absence, or an exceptional make-up that is reserved or used. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists"
           },
           "429" : {
             "content" : {
@@ -4984,7 +4984,7 @@
                 }
               }
             },
-            "description" : "The absences, oldest first"
+            "description" : "The candidates, oldest lesson first"
           },
           "403" : {
             "content" : {
@@ -5020,7 +5020,7 @@
         "security" : [ {
           "bearerAuth" : [ ]
         } ],
-        "summary" : "The absences a student can still recover (CU-07 step 1, RF-14)",
+        "summary" : "The absences and closed lessons a student can still recover (CU-07 step 1, RF-13, RF-14, RF-63)",
         "tags" : [ "Make-ups" ]
       }
     },
@@ -5160,7 +5160,7 @@
                 }
               }
             },
-            "description" : "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists. invalid_target. capacity_full: no place left"
+            "description" : "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable: not a recoverable absence, or an exceptional make-up that is reserved or used. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists. invalid_target. capacity_full: no place left"
           },
           "429" : {
             "content" : {
@@ -5249,7 +5249,7 @@
                 }
               }
             },
-            "description" : "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists"
+            "description" : "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable: not a recoverable absence, or an exceptional make-up that is reserved or used. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists"
           },
           "429" : {
             "content" : {
@@ -6096,7 +6096,7 @@
           "requestDeadline" : {
             "type" : [ "string", "null" ],
             "format" : "date",
-            "description" : "Last day to ask for a make-up, inclusive; only when status is ABSENT_RECOVERABLE"
+            "description" : "Last day to ask for a make-up, inclusive; when status is ABSENT_RECOVERABLE, and also for a closed lesson whose exceptional make-up is available"
           },
           "startTime" : {
             "type" : "string",
@@ -6911,17 +6911,20 @@
             "format" : "int64"
           },
           "entitlementMonth" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
+            "description" : "Month of the entitlement the request would use; null for EXCEPTIONAL (RN-01 does not apply)",
             "example" : "2026-11",
             "pattern" : "^\\d{4}-\\d{2}$"
           },
           "entitlementStatus" : {
             "type" : "string",
+            "description" : "State of the right; for EXCEPTIONAL, the state of the exceptional make-up itself",
             "enum" : [ "AVAILABLE", "RESERVED", "CONSUMED", "EXPIRED" ]
           },
           "kind" : {
             "type" : "string",
-            "enum" : [ "ABSENCE" ]
+            "description" : "ABSENCE: a fixed absence (RN-01 applies). EXCEPTIONAL: a lesson closed by the workshop (RF-63, D-36)",
+            "enum" : [ "ABSENCE", "EXCEPTIONAL" ]
           },
           "lessonDate" : {
             "type" : "string",
@@ -6943,7 +6946,7 @@
             "example" : "18:00"
           }
         },
-        "required" : [ "bookingId", "entitlementMonth", "entitlementStatus", "kind", "lessonDate", "requestDeadline", "requestableFrom", "startTime" ]
+        "required" : [ "bookingId", "entitlementStatus", "kind", "lessonDate", "requestDeadline", "requestableFrom", "startTime" ]
       },
       "MakeupEntitlementResponse" : {
         "type" : "object",
@@ -7279,12 +7282,17 @@
             "type" : "integer",
             "format" : "int64"
           },
+          "kind" : {
+            "type" : "string",
+            "description" : "EXCEPTIONAL when the original is a lesson closed by the workshop (RF-63)",
+            "enum" : [ "ABSENCE", "EXCEPTIONAL" ]
+          },
           "lessonDate" : {
             "type" : "string",
             "format" : "date"
           }
         },
-        "required" : [ "bookingId", "lessonDate" ]
+        "required" : [ "bookingId", "kind", "lessonDate" ]
       },
       "OverbookedLessonResponse" : {
         "type" : "object",
@@ -7673,12 +7681,17 @@
             "type" : "integer",
             "format" : "int64"
           },
+          "kind" : {
+            "type" : "string",
+            "description" : "EXCEPTIONAL when the original is a lesson closed by the workshop (RF-63)",
+            "enum" : [ "ABSENCE", "EXCEPTIONAL" ]
+          },
           "lessonDate" : {
             "type" : "string",
             "format" : "date"
           }
         },
-        "required" : [ "bookingId", "lessonDate" ]
+        "required" : [ "bookingId", "kind", "lessonDate" ]
       },
       "PendingRequestStudent" : {
         "type" : "object",

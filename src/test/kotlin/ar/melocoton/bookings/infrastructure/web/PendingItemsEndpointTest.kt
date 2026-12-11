@@ -89,6 +89,29 @@ class PendingItemsEndpointTest(
     }
 
     @Test
+    fun `RF63_requestViewsMarkTheExceptionalOriginal`() {
+        val slotId = jdbc.queryForObject(
+            "INSERT INTO slot (day_of_week, start_time, end_time) VALUES (3, '18:00', '20:00') RETURNING id", Long::class.java,
+        )!!
+        val closedStudent = fixtures.monthlyStudent(slotId)
+        val closed = fixtures.booking(
+            closedStudent, slotId, status = "CANCELLED", cancellationReason = "WORKSHOP_CLOSURE", date = FixedClockTestConfig.TODAY.minusDays(1),
+        )
+        val closedRequest = fixtures.makeupRequest(closedStudent, closed, slotId, targetDate = FixedClockTestConfig.TODAY.plusDays(7))
+        val absentStudent = fixtures.monthlyStudent(slotId)
+        val absence = fixtures.booking(
+            absentStudent, slotId, status = "ABSENT_RECOVERABLE", date = FixedClockTestConfig.TODAY.minusDays(8),
+        )
+        val absenceRequest = fixtures.makeupRequest(absentStudent, absence, slotId, targetDate = FixedClockTestConfig.TODAY.plusDays(7))
+
+        val body = pendingItems(tokenFor(Role.LEAD_TEACHER)).andExpect { status { isOk() } }.andReturn().response.contentAsString
+
+        val items = json.readTree(body)["makeupRequests"]["items"].values().associateBy { it["id"].asLong() }
+        assertThat(items.getValue(closedRequest)["original"]["kind"].asString()).isEqualTo("EXCEPTIONAL")
+        assertThat(items.getValue(absenceRequest)["original"]["kind"].asString()).isEqualTo("ABSENCE")
+    }
+
+    @Test
     fun `DI94_studentGets403`() {
         pendingItems(tokenFor(Role.STUDENT)).andExpect {
             status { isForbidden() }

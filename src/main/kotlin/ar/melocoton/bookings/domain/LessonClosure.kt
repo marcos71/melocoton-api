@@ -1,6 +1,7 @@
 package ar.melocoton.bookings.domain
 
 import ar.melocoton.shared.domain.BusinessRuleViolation
+import ar.melocoton.shared.domain.WorkshopTime
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -17,6 +18,9 @@ data class LessonClosure(
     val createdBy: Long,
     val createdAt: Instant,
 )
+
+/** DI-216: the day the lesson was closed, in the workshop's zone (not UTC, not the system's). */
+val LessonClosure.closedOn: LocalDate get() = createdAt.atZone(WorkshopTime.ZONE).toLocalDate()
 
 /** A closure not stored yet. */
 data class NewLessonClosure(

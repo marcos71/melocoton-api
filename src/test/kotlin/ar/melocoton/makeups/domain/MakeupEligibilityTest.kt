@@ -84,4 +84,33 @@ class MakeupEligibilityTest {
         assertThatThrownBy { check(entitlement = false, openRequest = true) }
             .isInstanceOf(EntitlementUsed::class.java)
     }
+
+    // ---- exceptional make-up (RF-63) ----
+
+    private fun exceptional() = AbsenceToRecover(1, true, from, deadline, exceptional = true)
+
+    @Test
+    fun `RF63_exceptionalIgnoresAUsedMonthEntitlement`() {
+        assertThatCode { check(absence = exceptional(), entitlement = false) }.doesNotThrowAnyException()
+    }
+
+    @Test
+    fun `RF63_exceptionalStillRequiresBeingUpToDate`() {
+        val owed = listOf(YearMonth.of(2026, 9))
+
+        assertThatThrownBy { check(absence = exceptional(), owed = owed) }.isInstanceOf(InArrears::class.java)
+    }
+
+    @Test
+    fun `RF63_exceptionalExpiresAtTheDeadline`() {
+        assertThatCode { check(absence = exceptional(), today = deadline) }.doesNotThrowAnyException()
+        assertThatThrownBy { check(absence = exceptional(), today = deadline.plusDays(1)) }
+            .isInstanceOf(AbsenceExpired::class.java)
+    }
+
+    @Test
+    fun `RF63_exceptionalSharesTheOpenRequestRule`() {
+        assertThatThrownBy { check(absence = exceptional(), entitlement = false, openRequest = true) }
+            .isInstanceOf(OpenRequestExists::class.java)
+    }
 }

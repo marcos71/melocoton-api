@@ -54,6 +54,9 @@ interface BookingRepository {
     /** Every make-up booking of the student, in any state, with the date of the absence it makes up (RN-01). */
     fun findMakeupRecords(studentId: Long): List<MakeupRecord>
 
+    /** The student's fixed bookings cancelled by a workshop closure: the exceptional originals (RF-63, D-36). */
+    fun findExceptionalOriginals(studentId: Long): List<Booking>
+
     /** The student's fixed bookings stored as Ausente recuperable (RN-13). */
     fun findRecoverableAbsences(studentId: Long): List<Booking>
 
@@ -81,6 +84,7 @@ interface BookingRepository {
     /**
      * A student with a make-up left unrecorded consumed the entitlement of the month of its absence (D-37):
      * every fixed absence stored as Ausente recuperable in that month becomes No recuperable (RN-01).
+     * A make-up of an exceptional original (D-36) is ignored: it has no month's entitlement.
      * Idempotent. Returns how many changed.
      */
     fun settleUnrecordedMakeups(): Int

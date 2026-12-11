@@ -4,6 +4,7 @@ import ar.melocoton.auth.application.port.UserAccountRepository
 import ar.melocoton.auth.domain.UserAccount
 import ar.melocoton.bookings.application.port.BookingRepository
 import ar.melocoton.bookings.application.port.LessonClosureRepository
+import ar.melocoton.bookings.domain.MakeupCandidateKind
 import ar.melocoton.makeups.application.port.CounterProposalNotice
 import ar.melocoton.makeups.application.port.CounterProposalSender
 import ar.melocoton.makeups.application.port.MakeupRequestQueries
@@ -74,6 +75,7 @@ class ResolveMakeupRequestEmailTest {
         every { bookings.activeLessonDates(9, friday, friday) } returns emptySet()
         every { queries.findDetail(5) } returns MakeupRequestRow(
             request, "Ana", LocalDate.of(2026, 10, 29), LocalTime.of(18, 0), LocalTime.of(20, 0), LocalTime.of(20, 0),
+            MakeupCandidateKind.ABSENCE,
         )
         every { accounts.findById(9) } returns UserAccount(
             id = 9, name = "Ana", email = "ana@test.local", phone = "1100000000", role = Role.STUDENT,

@@ -4,6 +4,7 @@ import ar.melocoton.bookings.application.port.PendingItems
 import ar.melocoton.bookings.application.port.PendingMakeupRequest
 import ar.melocoton.bookings.application.port.PendingWithdrawalRequest
 import ar.melocoton.bookings.application.port.UnrecordedBookingRow
+import ar.melocoton.bookings.domain.MakeupCandidateKind
 import ar.melocoton.payments.domain.PaymentStanding
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
@@ -69,6 +70,8 @@ data class PendingRequestOriginal(
     val bookingId: Long,
     @field:Schema(type = "string", format = "date")
     val lessonDate: LocalDate,
+    @field:Schema(description = "EXCEPTIONAL when the original is a lesson closed by the workshop (RF-63)")
+    val kind: MakeupCandidateKind,
 )
 
 data class PendingRequestTarget(
@@ -123,7 +126,7 @@ private fun PendingMakeupRequest.toItem(): PendingMakeupRequestItem {
         id = stored.id,
         student = PendingRequestStudent(stored.studentId, row.studentName),
         createdAt = stored.createdAt,
-        original = PendingRequestOriginal(stored.originalBookingId, row.originalLessonDate),
+        original = PendingRequestOriginal(stored.originalBookingId, row.originalLessonDate, row.originalKind),
         target = PendingRequestTarget(
             stored.targetSlotId, stored.targetDate, stored.targetStartsAt.toLocalTime(), row.targetEndTime,
         ),

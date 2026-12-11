@@ -43,10 +43,10 @@ class StudentMakeupController(
     @GetMapping("/makeup-candidates")
     @Operation(
         operationId = "getStudentMakeupCandidates",
-        summary = "The absences a student can still recover (CU-07 step 1, RF-14)",
+        summary = "The absences and closed lessons a student can still recover (CU-07 step 1, RF-13, RF-14, RF-63)",
     )
     @ApiResponses(
-        ApiResponse(responseCode = "200", description = "The absences, oldest first"),
+        ApiResponse(responseCode = "200", description = "The candidates, oldest lesson first"),
         ApiResponse(
             responseCode = "403",
             description = "role_not_allowed: only the lead teacher",
@@ -85,7 +85,7 @@ class StudentMakeupController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists",
+            description = "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable: not a recoverable absence, or an exceptional make-up that is reserved or used. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists",
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],
         ),
     )
@@ -118,7 +118,7 @@ class StudentMakeupController(
         ),
         ApiResponse(
             responseCode = "409",
-            description = "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists. invalid_target. capacity_full: no place left",
+            description = "enrollment_type_mismatch: the student is not monthly. student_inactive. absence_not_recoverable: not a recoverable absence, or an exceptional make-up that is reserved or used. absence_too_recent. in_arrears: details is InArrearsDetails (DI-23). absence_expired. entitlement_used. open_request_exists. invalid_target. capacity_full: no place left",
             content = [Content(schema = Schema(implementation = ErrorResponse::class))],
         ),
     )
