@@ -27,10 +27,11 @@ private val REGENERABLE_CANCELLATIONS = setOf(CancellationReason.ENROLLMENT_CHAN
  * One per weekday of the slot from today to [windowEnd], on or after [monthlyStartDate], for lessons
  * that have not started. A date is skipped when the student already has a booking in it in any state,
  * except one cancelled by an enrollment change or a withdrawal: coming back to a previous slot, undoing a scheduled
- * withdrawal (DI-187) or reactivating the student generates it again.
+ * withdrawal (DI-187) or reactivating the student generates it again. A date the workshop closed gets none (DI-198).
  *
  * @param now in the workshop's time zone
  * @param existing the student's bookings in this slot from today on
+ * @param closedDates the dates of this slot that are closed (RF-51)
  */
 fun fixedBookingDates(
     slotDay: DayOfWeek,
@@ -39,6 +40,7 @@ fun fixedBookingDates(
     now: LocalDateTime,
     windowEnd: LocalDate,
     existing: Collection<ExistingBooking>,
+    closedDates: Set<LocalDate>,
 ): List<LocalDate> {
     val from = maxOf(firstUnstartedLessonDate(slotStartTime, now), monthlyStartDate)
     val taken = existing
@@ -47,7 +49,7 @@ fun fixedBookingDates(
         .toSet()
     return generateSequence(from.with(TemporalAdjusters.nextOrSame(slotDay))) { it.plusWeeks(1) }
         .takeWhile { !it.isAfter(windowEnd) }
-        .filter { it !in taken }
+        .filter { it !in taken && it !in closedDates }
         .toList()
 }
 
@@ -63,7 +65,8 @@ fun projectedFixedLessonDates(
     from: LocalDate,
     until: LocalDate,
     existing: Collection<ExistingBooking>,
+    closedDates: Set<LocalDate>,
 ): Set<LocalDate> =
-    fixedBookingDates(slotDay, slotStartTime, monthlyStartDate, now, windowEnd = until, existing)
+    fixedBookingDates(slotDay, slotStartTime, monthlyStartDate, now, windowEnd = until, existing, closedDates)
         .filter { it >= from }
         .toSet()

@@ -203,6 +203,34 @@ class TodayEndpointTest(
     }
 
     @Test
+    fun `DI102_todayOmitsClosedLessons`() {
+        val closed = lessonWithOneStudent()
+        val open = lessonWithOneStudent()
+        fixtures.lessonClosure(closed, FixedClockTestConfig.TODAY)
+
+        val result = today(tokenFor(Role.LEAD_TEACHER)).andExpect { status { isOk() } }
+
+        val slotIds = json.readTree(result.andReturn().response.contentAsString)["lessons"].values().map { it["slotId"].asLong() }
+        assertThat(slotIds).contains(open).doesNotContain(closed)
+    }
+
+    @Test
+    fun `DI199_nextLessonSkipsClosedLesson`() {
+        jdbc.update("UPDATE slot SET active = false")
+        val friday = jdbc.queryForObject(
+            "INSERT INTO slot (day_of_week, start_time, end_time) VALUES (5, '17:00', '19:00') RETURNING id", Long::class.java,
+        )!!
+        fixtures.lessonClosure(friday, LocalDate.of(2026, 11, 20))
+
+        today(tokenFor(Role.LEAD_TEACHER)).andExpect {
+            status { isOk() }
+            jsonPath("$.lessons.length()") { value(0) }
+            jsonPath("$.nextLesson.slotId") { value(friday) }
+            jsonPath("$.nextLesson.lessonDate") { value("2026-11-27") }
+        }
+    }
+
+    @Test
     fun `CU05_studentGets403`() {
         today(tokenFor(Role.STUDENT)).andExpect {
             status { isForbidden() }

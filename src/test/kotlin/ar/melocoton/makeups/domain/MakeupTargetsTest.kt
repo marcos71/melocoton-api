@@ -22,7 +22,8 @@ class MakeupTargetsTest {
         active: Boolean = true,
         start: LocalTime = LocalTime.of(18, 0),
         occupancy: Int = 3,
-    ) = TargetLesson(7, day, active, date, start, start.plusHours(2), occupancy)
+        closed: Boolean = false,
+    ) = TargetLesson(7, day, active, date, start, start.plusHours(2), occupancy, closed)
 
     private fun invalid(
         lesson: TargetLesson,
@@ -51,6 +52,12 @@ class MakeupTargetsTest {
     fun `RF18_aLessonThatAlreadyStartedIsInvalid`() {
         invalid(lesson(date = now.toLocalDate(), day = DayOfWeek.TUESDAY, start = LocalTime.of(10, 0)))
             .hasMessageContaining("empezó")
+    }
+
+    @Test
+    fun `RN18_closedLessonIsNotAValidTarget`() {
+        invalid(lesson(closed = true)).hasMessageContaining("cerrada")
+        assertThat(isValidTarget(lesson(closed = true), emptySet(), null, null, now)).isFalse()
     }
 
     @Test
@@ -101,6 +108,16 @@ class MakeupTargetsTest {
         val dates = lessonDates(DayOfWeek.THURSDAY, LocalDate.of(2026, 11, 12), LocalDate.of(2026, 11, 26))
 
         assertThat(dates).containsExactly(thursday, thursday.plusDays(7), thursday.plusDays(14))
+    }
+
+    @Test
+    fun `RN18_closedLessonIsNotOffered`() {
+        val open = lesson()
+        val closed = lesson(start = LocalTime.of(20, 0), closed = true)
+
+        val result = validTargets(listOf(open, closed), emptySet(), horizonEnd, null, 12, now)
+
+        assertThat(result).containsExactly(open)
     }
 
     @Test

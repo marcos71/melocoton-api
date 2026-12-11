@@ -1,6 +1,7 @@
 package ar.melocoton.bookings.application
 
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.bookings.domain.CancellationReason
 import ar.melocoton.bookings.domain.RollingWindow
 import ar.melocoton.bookings.domain.firstUnstartedLessonDate
@@ -35,11 +36,12 @@ class AssignFixedSlot(
     private val students: StudentRepository,
     private val slots: SlotRepository,
     private val bookings: BookingRepository,
+    closures: LessonClosureRepository,
     private val settings: SettingsRepository,
     private val payments: PaymentQueries,
     private val clock: Clock,
 ) {
-    private val generation = FixedBookingGeneration(bookings)
+    private val generation = FixedBookingGeneration(bookings, closures)
 
     @Transactional
     fun assign(studentId: Long, slotId: Long): FixedSlotAssignment {

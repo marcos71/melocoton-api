@@ -1,6 +1,7 @@
 package ar.melocoton.makeups.application
 
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.bookings.domain.BookingStatus
 import ar.melocoton.bookings.domain.MakeupEntitlementStatus
 import ar.melocoton.bookings.domain.effectiveAbsenceStatus
@@ -62,6 +63,7 @@ class ListMakeupOptions(
     private val students: StudentQueries,
     private val slots: SlotRepository,
     private val bookings: BookingRepository,
+    private val closures: LessonClosureRepository,
     private val requests: MakeupRequestQueries,
     private val settings: SettingsRepository,
     private val eligibility: AbsenceEligibility,
@@ -107,7 +109,7 @@ class ListMakeupOptions(
         val lastDay = horizonEnd(today, settings.get().makeupHorizonDays)
         val activeSlots = slots.findAll(SlotStatusFilter.ACTIVE)
         val listEnd = lastLessonDate?.let { minOf(it, lastDay) } ?: lastDay
-        val lessons = bookings.targetLessonsBetween(activeSlots, today, listEnd)
+        val lessons = targetLessonsBetween(bookings, closures, activeSlots, today, listEnd)
         val busyDates = bookings.activeLessonDates(studentId, today, listEnd)
         return MakeupTargets(
             horizonEnd = lastDay,

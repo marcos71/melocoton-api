@@ -56,6 +56,7 @@ internal class FutureBookingCancellation(
      * Closes the student's open make-up request, or only if it [onlyTargeting] that slot, or only if its lesson is on
      * or after [onlyFrom] (a scheduled withdrawal keeps the requests before its date, DI-187). A request already due
      * is saved as expired (RN-21) but not counted. Returns whether a request was closed for [reason].
+     * With [onlyOn] it closes only the request that would book a lesson on that date (a lesson closure, RF-51).
      */
     fun closeOpenRequest(
         studentId: Long,
@@ -64,10 +65,12 @@ internal class FutureBookingCancellation(
         at: Instant,
         onlyTargeting: Long? = null,
         onlyFrom: LocalDate? = null,
+        onlyOn: LocalDate? = null,
     ): Boolean {
         val request = requests.lockOpenByStudent(studentId) ?: return false
         if (onlyTargeting != null && !request.targets(onlyTargeting)) return false
         if (onlyFrom != null && request.lessonToBook.date < onlyFrom) return false
+        if (onlyOn != null && request.lessonToBook.date != onlyOn) return false
         val outcome = request.closeFor(reason, at, now)
         if (outcome != RequestCloseOutcome.NOT_OPEN) requests.save(request)
         return outcome == RequestCloseOutcome.CLOSED

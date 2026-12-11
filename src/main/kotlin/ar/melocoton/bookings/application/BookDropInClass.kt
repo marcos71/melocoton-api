@@ -1,12 +1,14 @@
 package ar.melocoton.bookings.application
 
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.bookings.domain.Booking
 import ar.melocoton.bookings.domain.BookingType
 import ar.melocoton.bookings.domain.PrepaymentStatus
 import ar.melocoton.bookings.domain.prepaymentStatusOf
 import ar.melocoton.bookings.domain.requireFreePlace
 import ar.melocoton.bookings.domain.requireNotAlreadyBooked
+import ar.melocoton.bookings.domain.requireNotClosed
 import ar.melocoton.bookings.domain.requireValidDropInDate
 import ar.melocoton.payments.application.port.PaymentQueries
 import ar.melocoton.settings.application.port.SettingsRepository
@@ -37,6 +39,8 @@ data class DropInBooking(val booking: Booking) {
  *
  * A debt from a closed monthly span blocks the booking until it is paid (DI-110, DI-175).
  *
+ * A closed lesson is not given, so it cannot be booked (RF-51). That is read under the slot lock, the same lock the closure takes.
+ *
  * Lock order: the student, then the slot.
  */
 @Service
@@ -44,6 +48,7 @@ class BookDropInClass(
     private val students: StudentRepository,
     private val slots: SlotRepository,
     private val bookings: BookingRepository,
+    private val closures: LessonClosureRepository,
     private val settings: SettingsRepository,
     private val payments: PaymentQueries,
     private val clock: Clock,
@@ -58,6 +63,7 @@ class BookDropInClass(
         val slot = slots.lockById(slotId) ?: throw SlotNotFound()
         slot.requireAcceptsBookings()
         requireValidDropInDate(slot.dayOfWeek, slot.startTime, lessonDate, now)
+        requireNotClosed(closures.exists(slotId, lessonDate))
         requireNotAlreadyBooked(bookings.existingStudentBookings(studentId, slotId, lessonDate, lessonDate))
         requireFreePlace(Slot.CAPACITY, bookings.occupancyOn(slotId, lessonDate))
 

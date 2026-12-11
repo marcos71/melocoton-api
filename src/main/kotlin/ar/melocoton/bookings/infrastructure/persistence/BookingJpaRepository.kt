@@ -88,6 +88,19 @@ interface BookingJpaRepository : JpaRepository<BookingEntity, Long> {
     )
     fun findStudentIdsOfSlot(slotId: Long, status: BookingStatus, fromDate: LocalDate): List<Long>
 
+    @Query(
+        "SELECT DISTINCT b.studentId FROM BookingEntity b " +
+            "WHERE b.slotId = :slotId AND b.status = :status AND b.lessonDate = :lessonDate",
+    )
+    fun findStudentIdsOfLesson(slotId: Long, status: BookingStatus, lessonDate: LocalDate): List<Long>
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(
+        "SELECT b FROM BookingEntity b WHERE b.slotId = :slotId AND b.status = :status " +
+            "AND b.lessonDate = :lessonDate ORDER BY b.id",
+    )
+    fun lockOfLesson(slotId: Long, status: BookingStatus, lessonDate: LocalDate): List<BookingEntity>
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query(
         "SELECT b FROM BookingEntity b WHERE b.studentId = :studentId AND b.status = :status " +

@@ -1,7 +1,10 @@
 package ar.melocoton.bookings.application
 
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.bookings.domain.LessonKey
+import ar.melocoton.settings.application.port.SettingsRepository
+import ar.melocoton.settings.domain.Settings
 import ar.melocoton.slots.application.port.SlotRepository
 import ar.melocoton.slots.domain.Slot
 import ar.melocoton.slots.domain.SlotStatusFilter
@@ -21,6 +24,8 @@ class ListLessonsTest {
 
     private val slots = mockk<SlotRepository>()
     private val bookings = mockk<BookingRepository>()
+    private val closures = mockk<LessonClosureRepository> { every { findClosedLessons(any(), any(), any()) } returns emptySet() }
+    private val settings = mockk<SettingsRepository> { every { get() } returns Settings(60, 10, 3, 24) }
     private val clock = Clock.fixed(Instant.parse("2026-11-19T15:00:00Z"), ZoneOffset.UTC)
 
     @Test
@@ -31,15 +36,15 @@ class ListLessonsTest {
         every { bookings.occupancyInRange(listOf(1L, 2L), any(), any()) } returns
             mapOf(LessonKey(1, LocalDate.of(2026, 11, 24)) to 3)
 
-        val lessons = ListLessons(slots, bookings, clock).list(LocalDate.of(2026, 11, 23), LocalDate.of(2026, 12, 6), null)
+        val lessons = ListLessons(slots, bookings, closures, settings, clock).list(LocalDate.of(2026, 11, 23), LocalDate.of(2026, 12, 6), null)
 
-        assertThat(lessons.map { it.slotId to it.lessonDate }).containsExactly(
+        assertThat(lessons.map { it.lesson.slotId to it.lesson.lessonDate }).containsExactly(
             1L to LocalDate.of(2026, 11, 24),
             2L to LocalDate.of(2026, 11, 25),
             1L to LocalDate.of(2026, 12, 1),
             2L to LocalDate.of(2026, 12, 2),
         )
-        assertThat(lessons.map { it.occupancy }).containsExactly(3, 0, 0, 0)
+        assertThat(lessons.map { it.lesson.occupancy }).containsExactly(3, 0, 0, 0)
         verify(exactly = 1) { bookings.occupancyInRange(any(), any(), any()) }
     }
 }

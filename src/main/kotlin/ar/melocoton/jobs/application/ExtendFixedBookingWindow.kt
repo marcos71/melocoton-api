@@ -2,6 +2,7 @@ package ar.melocoton.jobs.application
 
 import ar.melocoton.bookings.application.FixedBookingGeneration
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.bookings.domain.RollingWindow
 import ar.melocoton.settings.application.port.SettingsRepository
 import ar.melocoton.shared.domain.WorkshopTime
@@ -26,11 +27,12 @@ import java.time.LocalDateTime
 class ExtendFixedBookingWindow(
     private val students: StudentRepository,
     private val slots: SlotRepository,
-    private val bookings: BookingRepository,
+    bookings: BookingRepository,
+    closures: LessonClosureRepository,
     private val settings: SettingsRepository,
     private val clock: Clock,
 ) {
-    private val generation = FixedBookingGeneration(bookings)
+    private val generation = FixedBookingGeneration(bookings, closures)
 
     /** `affected` is how many fixed bookings were created. */
     @Transactional

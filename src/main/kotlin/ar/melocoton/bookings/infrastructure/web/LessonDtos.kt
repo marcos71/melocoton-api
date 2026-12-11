@@ -1,6 +1,6 @@
 package ar.melocoton.bookings.infrastructure.web
 
-import ar.melocoton.bookings.domain.Lesson
+import ar.melocoton.bookings.application.ListedLesson
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDate
 import java.time.LocalTime
@@ -26,17 +26,23 @@ data class LessonResponse(
     val overbooked: Boolean,
     @field:Schema(description = "The lesson has already started (workshop time zone)")
     val started: Boolean,
+    @field:Schema(description = "The workshop closed this lesson (RF-51): nobody comes that day")
+    val closed: Boolean,
+    @field:Schema(description = "The teacher can close this lesson now (CU-19): it has not started, is not closed and is inside the rolling window")
+    val closable: Boolean,
 )
 
-fun Lesson.toResponse() = LessonResponse(
-    slotId = slotId,
-    lessonDate = lessonDate,
-    dayOfWeek = dayOfWeek.value,
-    startTime = startTime,
-    endTime = endTime,
-    capacity = capacity,
-    occupancy = occupancy,
-    freeSpots = freeSpots,
-    overbooked = overbooked,
-    started = started,
+fun ListedLesson.toResponse() = LessonResponse(
+    slotId = lesson.slotId,
+    lessonDate = lesson.lessonDate,
+    dayOfWeek = lesson.dayOfWeek.value,
+    startTime = lesson.startTime,
+    endTime = lesson.endTime,
+    capacity = lesson.capacity,
+    occupancy = lesson.occupancy,
+    freeSpots = lesson.freeSpots,
+    overbooked = lesson.overbooked,
+    started = lesson.started,
+    closed = lesson.closed,
+    closable = closable,
 )

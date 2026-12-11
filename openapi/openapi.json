@@ -2900,6 +2900,176 @@
         "tags" : [ "Slots" ]
       }
     },
+    "/api/v1/slots/{slotId}/lessons/{lessonDate}/close" : {
+      "post" : {
+        "description" : "In one transaction: every scheduled booking of the lesson is cancelled by workshop closure, approved make-ups are returned (the original absence stays recoverable), open requests for the lesson are cancelled, and the drop-in students to warn are returned. It cannot be undone.",
+        "operationId" : "closeLesson",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "slotId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "path",
+          "name" : "lessonDate",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CloseLessonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CloseLessonResponse"
+                }
+              }
+            },
+            "description" : "The closure and what it cancelled"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "validation_error: the reason is blank or too long. invalid_lesson_date: the date is not on the slot's weekday or is after the end of the rolling window"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the slot does not exist"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "lesson_already_started, lesson_already_closed, status_conflict: the slot is inactive"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Close a lesson (CU-19, RF-51, RN-17, D-47, D-48)",
+        "tags" : [ "Bookings" ]
+      }
+    },
+    "/api/v1/slots/{slotId}/lessons/{lessonDate}/closure-impact" : {
+      "get" : {
+        "description" : "The scheduled fixed and make-up bookings, the open requests for the lesson, and the drop-in students with their phones to warn them. It is a preview: the close decides again under its locks. A lesson that cannot be closed has no preview.",
+        "operationId" : "getLessonClosureImpact",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "slotId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "path",
+          "name" : "lessonDate",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LessonClosureImpactResponse"
+                }
+              }
+            },
+            "description" : "The impact"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "invalid_lesson_date: the date is not on the slot's weekday or is after the end of the rolling window"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_found: the slot does not exist"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "lesson_already_started, lesson_already_closed, status_conflict: the slot is inactive"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "What closing the lesson would do (CU-19 2, RF-51)",
+        "tags" : [ "Bookings" ]
+      }
+    },
     "/api/v1/students" : {
       "get" : {
         "description" : "status defaults to ACTIVE. enrollmentType and slotId (the fixed slot) narrow the list when sent.",
@@ -5896,6 +6066,10 @@
             "type" : [ "string", "null" ],
             "enum" : [ "STUDENT", "TEACHER", "WORKSHOP_CLOSURE", "WITHDRAWAL", "ENROLLMENT_CHANGE", "SLOT_DEACTIVATED" ]
           },
+          "closureReason" : {
+            "type" : [ "string", "null" ],
+            "description" : "Why the workshop closed the lesson, as the teacher wrote it; only when cancellationReason is WORKSHOP_CLOSURE (RF-51)"
+          },
           "endTime" : {
             "type" : "string",
             "description" : "HH:mm",
@@ -6034,6 +6208,66 @@
           }
         },
         "required" : [ "expectedStatus", "newStatus" ]
+      },
+      "CloseLessonRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string",
+            "description" : "Why the workshop does not open, shown to the students; at most 500 characters"
+          }
+        },
+        "required" : [ "reason" ]
+      },
+      "CloseLessonResponse" : {
+        "type" : "object",
+        "properties" : {
+          "closure" : {
+            "$ref" : "#/components/schemas/LessonClosureResponse"
+          },
+          "dropInBookings" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "dropIns" : {
+            "type" : "array",
+            "description" : "Drop-in students to warn",
+            "items" : {
+              "$ref" : "#/components/schemas/ClosureDropInResponse"
+            }
+          },
+          "fixedBookings" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Fixed bookings cancelled: the number of exceptional make-ups granted"
+          },
+          "makeupBookings" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "makeupRequests" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Open make-up requests that were cancelled"
+          }
+        },
+        "required" : [ "closure", "dropInBookings", "dropIns", "fixedBookings", "makeupBookings", "makeupRequests" ]
+      },
+      "ClosureDropInResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : "string"
+          },
+          "studentId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "name", "phone", "studentId" ]
       },
       "ConflictingPiece" : {
         "properties" : {
@@ -6507,6 +6741,77 @@
         },
         "required" : [ "requiresConfirmation" ]
       },
+      "LessonClosureImpactResponse" : {
+        "type" : "object",
+        "properties" : {
+          "dropIns" : {
+            "type" : "array",
+            "description" : "Students with a drop-in booking: the teacher warns them and the payment is untouched",
+            "items" : {
+              "$ref" : "#/components/schemas/ClosureDropInResponse"
+            }
+          },
+          "endTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "20:00"
+          },
+          "fixedBookings" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Scheduled fixed bookings: each one becomes an exceptional make-up"
+          },
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "makeupBookings" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Scheduled make-up bookings: they are returned and their absence stays recoverable"
+          },
+          "openRequests" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Open make-up requests that would book this lesson"
+          },
+          "slotId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "startTime" : {
+            "type" : "string",
+            "description" : "HH:mm",
+            "example" : "18:00"
+          }
+        },
+        "required" : [ "dropIns", "endTime", "fixedBookings", "lessonDate", "makeupBookings", "openRequests", "slotId", "startTime" ]
+      },
+      "LessonClosureResponse" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lessonDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "slotId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "createdAt", "id", "lessonDate", "reason", "slotId" ]
+      },
       "LessonResponse" : {
         "type" : "object",
         "properties" : {
@@ -6514,6 +6819,14 @@
             "type" : "integer",
             "format" : "int32",
             "description" : "The slot's maximum capacity"
+          },
+          "closable" : {
+            "type" : "boolean",
+            "description" : "The teacher can close this lesson now (CU-19): it has not started, is not closed and is inside the rolling window"
+          },
+          "closed" : {
+            "type" : "boolean",
+            "description" : "The workshop closed this lesson (RF-51): nobody comes that day"
           },
           "dayOfWeek" : {
             "type" : "integer",
@@ -6558,7 +6871,7 @@
             "description" : "The lesson has already started (workshop time zone)"
           }
         },
-        "required" : [ "capacity", "dayOfWeek", "endTime", "freeSpots", "lessonDate", "occupancy", "overbooked", "slotId", "startTime", "started" ]
+        "required" : [ "capacity", "closable", "closed", "dayOfWeek", "endTime", "freeSpots", "lessonDate", "occupancy", "overbooked", "slotId", "startTime", "started" ]
       },
       "LoginRequest" : {
         "type" : "object",

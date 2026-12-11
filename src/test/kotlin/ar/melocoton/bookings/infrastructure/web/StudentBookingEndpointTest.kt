@@ -378,6 +378,20 @@ class StudentBookingEndpointTest(
     }
 
     @Test
+    fun `RF51_dropInInClosedLessonIsRejected`() {
+        val slotId = slot()
+        val studentId = student(monthly = false)
+        fixtures.lessonClosure(slotId, LocalDate.of(2026, 11, 24))
+
+        book(studentId, slotId, "2026-11-24").andExpect {
+            status { isConflict() }
+            jsonPath("$.error.code") { value("lesson_already_closed") }
+        }
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM booking WHERE student_id = ?", Int::class.java, studentId)).isZero()
+    }
+
+    @Test
     fun `DI44_D14_bookingADropInWithoutPaymentReturnsNotPrepaidAndIsNotBlocked`() {
         val slotId = slot()
         val studentId = student(monthly = false)

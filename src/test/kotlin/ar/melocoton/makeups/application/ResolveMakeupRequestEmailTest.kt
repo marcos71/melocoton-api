@@ -3,6 +3,7 @@ package ar.melocoton.makeups.application
 import ar.melocoton.auth.application.port.UserAccountRepository
 import ar.melocoton.auth.domain.UserAccount
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.makeups.application.port.CounterProposalNotice
 import ar.melocoton.makeups.application.port.CounterProposalSender
 import ar.melocoton.makeups.application.port.MakeupRequestQueries
@@ -44,13 +45,14 @@ class ResolveMakeupRequestEmailTest {
     private val queries = mockk<MakeupRequestQueries>()
     private val slots = mockk<SlotRepository>()
     private val bookings = mockk<BookingRepository>()
+    private val closures = mockk<LessonClosureRepository> { every { exists(any(), any()) } returns false }
     private val accounts = mockk<UserAccountRepository>()
     private val settings = mockk<SettingsRepository>()
     private val sender = mockk<CounterProposalSender>(relaxUnitFun = true)
     private val afterCommit = mockk<AfterCommit>()
     private val students = mockk<StudentRepository>()
     private val useCase = ResolveMakeupRequest(
-        students, slots, bookings, requests, queries, accounts, settings, StudentBusyDates(bookings, slots), sender,
+        students, slots, bookings, closures, requests, queries, accounts, settings, StudentBusyDates(bookings, slots, closures), sender,
         afterCommit, Clock.fixed(instant, ZoneOffset.UTC),
     )
 

@@ -16,7 +16,7 @@ class LessonTest {
     private val end = LocalTime.of(20, 0)
 
     private fun lesson(capacity: Int = 8, occupancy: Int = 0, date: LocalDate = LocalDate.of(2026, 11, 24), now: LocalDateTime) =
-        lessonOf(1, DayOfWeek.TUESDAY, start, end, capacity, date, occupancy, now)
+        lessonOf(1, DayOfWeek.TUESDAY, start, end, capacity, date, occupancy, now, closed = false)
 
     private val noon = LocalDateTime.of(2026, 11, 19, 12, 0)
 
@@ -112,7 +112,7 @@ class LessonTest {
         val lessons = lessonsOfSlot(
             1, DayOfWeek.TUESDAY, start, end, 4,
             LocalDate.of(2026, 11, 17), LocalDate.of(2026, 12, 1),
-            mapOf(LocalDate.of(2026, 11, 24) to 3), noon,
+            mapOf(LocalDate.of(2026, 11, 24) to 3), noon, closedDates = emptySet(),
         )
 
         assertThat(lessons.map { it.lessonDate to it.occupancy }).containsExactly(
@@ -122,5 +122,44 @@ class LessonTest {
         )
         assertThat(lessons.map { it.started }).containsExactly(true, false, false)
         assertThat(lessons.map { it.freeSpots }).containsExactly(4, 1, 4)
+    }
+
+    @Test
+    fun `RF51_lessonsOfASlotMarkTheClosedDates`() {
+        val lessons = lessonsOfSlot(
+            1, DayOfWeek.TUESDAY, start, end, 4,
+            LocalDate.of(2026, 11, 17), LocalDate.of(2026, 12, 1), emptyMap(), noon,
+            closedDates = setOf(LocalDate.of(2026, 11, 24)),
+        )
+
+        assertThat(lessons.map { it.closed }).containsExactly(false, true, false)
+    }
+
+    // ---- nextLessonAfter (DI-199) ----
+
+    private val saturdaySlot = SlotSchedule(2, DayOfWeek.SATURDAY, LocalTime.of(18, 0), LocalTime.of(20, 0))
+    private val thursday = LocalDate.of(2026, 11, 19)
+
+    @Test
+    fun `DI199_nextLessonSkipsClosedLesson`() {
+        val next = nextLessonAfter(listOf(saturdaySlot), thursday, closed = setOf(LessonKey(2, LocalDate.of(2026, 11, 21))))
+
+        assertThat(next?.lessonDate).isEqualTo(LocalDate.of(2026, 11, 28))
+    }
+
+    @Test
+    fun `DI199_nextLessonSkipsSeveralClosedWeeks`() {
+        val closed = setOf(LessonKey(2, LocalDate.of(2026, 11, 21)), LessonKey(2, LocalDate.of(2026, 11, 28)))
+
+        val next = nextLessonAfter(listOf(saturdaySlot), thursday, closed)
+
+        assertThat(next?.lessonDate).isEqualTo(LocalDate.of(2026, 12, 5))
+    }
+
+    @Test
+    fun `DI199_aClosedLessonOfAnotherSlotDoesNotMoveTheNextLesson`() {
+        val next = nextLessonAfter(listOf(saturdaySlot), thursday, closed = setOf(LessonKey(9, LocalDate.of(2026, 11, 21))))
+
+        assertThat(next?.lessonDate).isEqualTo(LocalDate.of(2026, 11, 21))
     }
 }

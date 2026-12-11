@@ -2,6 +2,7 @@ package ar.melocoton.students.application
 
 import ar.melocoton.bookings.application.BookDropInClass
 import ar.melocoton.bookings.application.port.BookingRepository
+import ar.melocoton.bookings.application.port.LessonClosureRepository
 import ar.melocoton.makeups.application.port.MakeupRequestRepository
 import ar.melocoton.payments.application.port.PaymentQueries
 import ar.melocoton.schema.SchemaFixtures
@@ -38,6 +39,7 @@ class EnrollmentChangeConcurrencyTest(
     @Autowired private val withdrawalRequests: WithdrawalRequestRepository,
     @Autowired private val slots: SlotRepository,
     @Autowired private val bookings: BookingRepository,
+    @Autowired private val closures: LessonClosureRepository,
     @Autowired private val requests: MakeupRequestRepository,
     @Autowired private val audit: StudentAuditRepository,
     @Autowired private val payments: PaymentQueries,
@@ -49,7 +51,7 @@ class EnrollmentChangeConcurrencyTest(
     private val lessonDate = LocalDate.of(2007, 5, 8)
     private val clock = Clock.fixed(LocalDateTime.of(2007, 5, 2, 12, 0).atZone(WorkshopTime.ZONE).toInstant(), WorkshopTime.ZONE)
     private val change = ChangeEnrollmentType(students, studentQueries, withdrawalRequests, slots, bookings, requests, audit, payments, settings, clock)
-    private val book = BookDropInClass(students, slots, bookings, settings, payments, clock)
+    private val book = BookDropInClass(students, slots, bookings, closures, settings, payments, clock)
 
     private fun inTransaction(block: () -> Unit) = inOwnTransaction(transactions, block)
 
