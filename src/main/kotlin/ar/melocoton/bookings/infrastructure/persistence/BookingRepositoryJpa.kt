@@ -9,6 +9,7 @@ import ar.melocoton.bookings.domain.CancellationReason
 import ar.melocoton.bookings.domain.ExistingBooking
 import ar.melocoton.bookings.domain.LessonKey
 import ar.melocoton.bookings.domain.MakeupRecord
+import ar.melocoton.bookings.domain.isExceptionalOriginal
 import ar.melocoton.shared.infrastructure.persistence.violatesUniqueIndex
 import jakarta.persistence.EntityManager
 import org.springframework.dao.DataIntegrityViolationException
@@ -76,7 +77,7 @@ class BookingRepositoryJpa(
 
     override fun findMakeupRecords(studentId: Long): List<MakeupRecord> = jdbc.query(
         """SELECT m.id, m.original_booking_id, o.lesson_date AS original_lesson_date, m.lesson_date, m.status,
-                  m.late_cancellation
+                  m.late_cancellation, o.type AS original_type, o.cancellation_reason AS original_cancellation_reason
            FROM booking m
            JOIN booking o ON o.id = m.original_booking_id
            WHERE m.student_id = ? AND m.type = ?""",
@@ -88,6 +89,10 @@ class BookingRepositoryJpa(
                 lessonDate = rs.getObject("lesson_date", LocalDate::class.java),
                 status = BookingStatus.valueOf(rs.getString("status")),
                 lateCancellation = rs.getBoolean("late_cancellation"),
+                exceptional = isExceptionalOriginal(
+                    BookingType.valueOf(rs.getString("original_type")),
+                    rs.getString("original_cancellation_reason")?.let(CancellationReason::valueOf),
+                ),
             )
         },
         studentId, BookingType.MAKEUP.name,
@@ -96,6 +101,11 @@ class BookingRepositoryJpa(
     override fun findRecoverableAbsences(studentId: Long): List<Booking> =
         jpa.findByStudentIdAndTypeAndStatus(studentId, BookingType.FIXED, BookingStatus.ABSENT_RECOVERABLE)
             .map { it.toDomain() }
+
+    override fun findExceptionalOriginals(studentId: Long): List<Booking> =
+        jpa.findByStudentIdAndTypeAndStatusAndCancellationReason(
+            studentId, BookingType.FIXED, BookingStatus.CANCELLED, CancellationReason.WORKSHOP_CLOSURE,
+        ).map { it.toDomain() }
 
     override fun findStudentIdsWithRecoverableAbsences(before: LocalDate): Set<Long> =
         jpa.findStudentIdsOfAbsencesBefore(BookingType.FIXED, BookingStatus.ABSENT_RECOVERABLE, before).toSet()
@@ -158,6 +168,7 @@ class BookingRepositoryJpa(
 
     override fun settleUnrecordedMakeups(): Int =
         // The month of an entitlement is the month of the absence a make-up makes up (RN-01), not of the make-up.
+        // An exceptional make-up (D-36) has no month: its original is a FIXED booking cancelled by a closure.
         jdbc.update(
             """UPDATE booking SET status = ? WHERE id IN (
                    SELECT a.id FROM booking a
@@ -166,10 +177,12 @@ class BookingRepositoryJpa(
                          SELECT 1 FROM booking m
                          JOIN booking o ON o.id = m.original_booking_id
                          WHERE m.student_id = a.student_id AND m.type = ? AND m.status = ?
+                           AND (o.type <> ? OR o.cancellation_reason IS DISTINCT FROM ?)
                            AND date_trunc('month', o.lesson_date) = date_trunc('month', a.lesson_date))
                    ORDER BY a.id FOR UPDATE OF a)""",
             BookingStatus.NOT_RECOVERABLE.name, BookingType.FIXED.name, BookingStatus.ABSENT_RECOVERABLE.name,
             BookingType.MAKEUP.name, BookingStatus.UNRECORDED.name,
+            BookingType.FIXED.name, CancellationReason.WORKSHOP_CLOSURE.name,
         )
 
     // Detached on purpose: a managed copy would make a later lockById return this stale state instead of the

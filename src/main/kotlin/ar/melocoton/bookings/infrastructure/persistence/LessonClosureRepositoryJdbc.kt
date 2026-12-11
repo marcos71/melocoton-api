@@ -8,6 +8,7 @@ import ar.melocoton.bookings.domain.NewLessonClosure
 import ar.melocoton.shared.infrastructure.persistence.violatesUniqueIndex
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.RowMapper
 import org.springframework.stereotype.Repository
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -39,6 +40,23 @@ class LessonClosureRepositoryJdbc(private val jdbc: JdbcTemplate) : LessonClosur
         Boolean::class.java, slotId, lessonDate,
     ) == true
 
+    override fun find(slotId: Long, lessonDate: LocalDate): LessonClosure? = jdbc.query(
+        "SELECT $CLOSURE_COLUMNS FROM lesson_closure WHERE slot_id = ? AND lesson_date = ?",
+        CLOSURE_ROW,
+        slotId, lessonDate,
+    ).firstOrNull()
+
+    override fun findByLessons(lessons: Collection<LessonKey>): Map<LessonKey, LessonClosure> {
+        if (lessons.isEmpty()) return emptyMap()
+        val placeholders = lessons.joinToString(",") { "(?, ?)" }
+        val args: List<Any> = lessons.flatMap { listOf(it.slotId, it.lessonDate) }
+        return jdbc.query(
+            "SELECT $CLOSURE_COLUMNS FROM lesson_closure WHERE (slot_id, lesson_date) IN ($placeholders)",
+            CLOSURE_ROW,
+            *args.toTypedArray(),
+        ).associateBy { LessonKey(it.slotId, it.lessonDate) }
+    }
+
     override fun findClosedDates(slotId: Long, from: LocalDate, to: LocalDate): Set<LocalDate> = jdbc.query(
         "SELECT lesson_date FROM lesson_closure WHERE slot_id = ? AND lesson_date BETWEEN ? AND ?",
         { rs, _ -> rs.getObject("lesson_date", LocalDate::class.java) },
@@ -59,5 +77,17 @@ class LessonClosureRepositoryJdbc(private val jdbc: JdbcTemplate) : LessonClosur
 
     private companion object {
         const val UNIQUE_LESSON = "lesson_closure_slot_id_lesson_date_key"
+        const val CLOSURE_COLUMNS = "id, slot_id, lesson_date, reason, created_by, created_at"
+
+        val CLOSURE_ROW = RowMapper { rs, _ ->
+            LessonClosure(
+                id = rs.getLong("id"),
+                slotId = rs.getLong("slot_id"),
+                lessonDate = rs.getObject("lesson_date", LocalDate::class.java),
+                reason = rs.getString("reason"),
+                createdBy = rs.getLong("created_by"),
+                createdAt = rs.getObject("created_at", OffsetDateTime::class.java).toInstant(),
+            )
+        }
     }
 }

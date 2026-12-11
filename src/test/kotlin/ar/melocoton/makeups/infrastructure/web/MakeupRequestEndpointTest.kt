@@ -266,6 +266,30 @@ class MakeupRequestEndpointTest(
     }
 
     @Test
+    fun `RF63_requestViewsMarkTheExceptionalOriginal`() {
+        val studentId = student(october, november)
+        val closed = fixtures.booking(
+            studentId, absenceSlot, status = "CANCELLED", cancellationReason = "WORKSHOP_CLOSURE", date = LocalDate.of(2026, 10, 29),
+        )
+        val request = fixtures.makeupRequest(studentId, closed, fridaySlot, status = "CANCELLED")
+        val session = api.studentSession(studentId)
+
+        val own = api.jsonOf(api.get(session, "/students/me/makeup-requests").andExpect { status { isOk() } })
+        assertThat(own.first { it["id"].asLong() == request }["original"]["kind"].asString()).isEqualTo("EXCEPTIONAL")
+        api.get(api.lead(), "/makeup-requests/$request").andExpect {
+            status { isOk() }
+            jsonPath("$.request.original.kind") { value("EXCEPTIONAL") }
+        }
+
+        val absenceStudent = student(october, november)
+        val absence = absence(absenceStudent)
+        val absenceRequest = fixtures.makeupRequest(absenceStudent, absence, fridaySlot)
+        api.get(api.lead(), "/makeup-requests/$absenceRequest").andExpect {
+            jsonPath("$.request.original.kind") { value("ABSENCE") }
+        }
+    }
+
+    @Test
     fun `RF14_aDropInStudentGetsEnrollmentTypeMismatch`() {
         val dropIn = api.dropInStudent()
 

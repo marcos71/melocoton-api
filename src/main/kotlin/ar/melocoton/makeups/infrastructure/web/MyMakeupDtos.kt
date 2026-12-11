@@ -3,12 +3,12 @@ package ar.melocoton.makeups.infrastructure.web
 import ar.melocoton.bookings.domain.BookingStatus
 import ar.melocoton.bookings.domain.BookingType
 import ar.melocoton.bookings.domain.CancellationReason
+import ar.melocoton.bookings.domain.MakeupCandidateKind
 import ar.melocoton.bookings.domain.MakeupEntitlementStatus
 import ar.melocoton.bookings.domain.MonthEntitlement
 import ar.melocoton.makeups.application.CalendarBooking
 import ar.melocoton.makeups.application.CancelledMakeup
 import ar.melocoton.makeups.application.MakeupCandidate
-import ar.melocoton.makeups.application.MakeupCandidateKind
 import ar.melocoton.makeups.application.MakeupTargetLesson
 import ar.melocoton.makeups.application.MakeupTargets
 import io.swagger.v3.oas.annotations.media.Schema
@@ -26,20 +26,22 @@ class RequestMakeupRequest(
     val targetDate: LocalDate,
 )
 
-/** An absence that can be recovered. */
+/** An absence, or a closed lesson with an exceptional make-up, that can be recovered (RF-14, RF-63). */
 data class MakeupCandidateResponse(
     val bookingId: Long,
     @field:Schema(type = "string", format = "date")
     val lessonDate: LocalDate,
     @field:Schema(type = "string", example = TIME_EXAMPLE, description = "HH:mm")
     val startTime: LocalTime,
+    @field:Schema(description = "ABSENCE: a fixed absence (RN-01 applies). EXCEPTIONAL: a lesson closed by the workshop (RF-63, D-36)")
     val kind: MakeupCandidateKind,
     @field:Schema(type = "string", format = "date", description = "First day the request can be made")
     val requestableFrom: LocalDate,
     @field:Schema(type = "string", format = "date", description = "Last day the request can be made, inclusive")
     val requestDeadline: LocalDate,
-    @field:Schema(type = "string", pattern = "^\\d{4}-\\d{2}$", example = "2026-11")
-    val entitlementMonth: YearMonth,
+    @field:Schema(type = "string", pattern = "^\\d{4}-\\d{2}$", example = "2026-11", nullable = true, description = "Month of the entitlement the request would use; null for EXCEPTIONAL (RN-01 does not apply)")
+    val entitlementMonth: YearMonth?,
+    @field:Schema(description = "State of the right; for EXCEPTIONAL, the state of the exceptional make-up itself")
     val entitlementStatus: MakeupEntitlementStatus,
 )
 
@@ -109,7 +111,7 @@ data class CalendarBookingResponse(
     val originalBookingId: Long?,
     @field:Schema(type = "string", format = "date", nullable = true, description = "Date of that absence")
     val originalLessonDate: LocalDate?,
-    @field:Schema(type = "string", format = "date", nullable = true, description = "Last day to ask for a make-up, inclusive; only when status is ABSENT_RECOVERABLE")
+    @field:Schema(type = "string", format = "date", nullable = true, description = "Last day to ask for a make-up, inclusive; when status is ABSENT_RECOVERABLE, and also for a closed lesson whose exceptional make-up is available")
     val requestDeadline: LocalDate?,
 )
 

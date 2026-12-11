@@ -7,6 +7,7 @@ import ar.melocoton.bookings.domain.NewLessonClosure
 import ar.melocoton.schema.SchemaFixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -40,6 +41,32 @@ class LessonClosureRepositoryJdbcTest(
         assertThat(closure.createdAt).isEqualTo(createdAt)
         assertThat(closures.exists(slot, LocalDate.of(2002, 3, 5))).isTrue()
         assertThat(closures.exists(slot, LocalDate.of(2002, 3, 12))).isFalse()
+    }
+
+    @Test
+    fun `RF63_findReturnsTheClosureOfTheLessonOrNull`() {
+        val slot = fixtures.slot()
+        val created = close(slot, LocalDate.of(2002, 3, 5))
+
+        assertThat(closures.find(slot, LocalDate.of(2002, 3, 5))).isEqualTo(created)
+        assertThat(closures.find(slot, LocalDate.of(2002, 3, 12))).isNull()
+    }
+
+    @Test
+    fun `RF63_findByLessonsReturnsOnlyTheClosedOnes`() {
+        val slot = fixtures.slot()
+        val otherSlot = fixtures.slot()
+        val first = close(slot, LocalDate.of(2002, 3, 5))
+        val second = close(otherSlot, LocalDate.of(2002, 3, 12))
+        val notClosed = LessonKey(slot, LocalDate.of(2002, 3, 12))
+
+        val found = closures.findByLessons(listOf(LessonKey(slot, first.lessonDate), LessonKey(otherSlot, second.lessonDate), notClosed))
+
+        assertThat(found).containsOnly(
+            entry(LessonKey(slot, first.lessonDate), first),
+            entry(LessonKey(otherSlot, second.lessonDate), second),
+        )
+        assertThat(closures.findByLessons(emptyList())).isEmpty()
     }
 
     @Test

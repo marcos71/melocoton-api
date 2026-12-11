@@ -1,5 +1,6 @@
 package ar.melocoton.makeups.application.port
 
+import ar.melocoton.bookings.domain.MakeupCandidateKind
 import ar.melocoton.makeups.domain.MakeupRequest
 import java.time.LocalDate
 import java.time.LocalTime
@@ -13,6 +14,8 @@ data class MakeupRequestRow(
     val targetEndTime: LocalTime,
     /** Null unless the request was counter-proposed. */
     val proposedEndTime: LocalTime?,
+    /** EXCEPTIONAL when the original is a lesson closed by the workshop (RF-63). */
+    val originalKind: MakeupCandidateKind,
 )
 
 /** Output port for the make-up screens: reads composed from several tables, as read models. */

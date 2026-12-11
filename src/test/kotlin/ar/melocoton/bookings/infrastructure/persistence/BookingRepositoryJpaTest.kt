@@ -145,6 +145,53 @@ class BookingRepositoryJpaTest(
             .containsExactly(LocalDate.of(2001, 4, 12))
     }
 
+    @Test
+    fun `RF63_makeupRecordsFlagTheExceptionalOnes`() {
+        val slot = fixtures.slot()
+        val student = fixtures.monthlyStudent(slot)
+        val closed = fixtures.booking(student, slot, status = "CANCELLED", cancellationReason = "WORKSHOP_CLOSURE", date = LocalDate.of(2001, 3, 1))
+        val absence = absence(student, slot, LocalDate.of(2001, 3, 8))
+        val exceptionalMakeup = fixtures.booking(student, slot, type = "MAKEUP", originalBookingId = closed, date = LocalDate.of(2001, 4, 12))
+        val ordinaryMakeup = fixtures.booking(student, slot, type = "MAKEUP", originalBookingId = absence, date = LocalDate.of(2001, 4, 19))
+
+        val records = bookings.findMakeupRecords(student).associateBy { it.bookingId }
+
+        assertThat(records.getValue(exceptionalMakeup).exceptional).isTrue()
+        assertThat(records.getValue(ordinaryMakeup).exceptional).isFalse()
+    }
+
+    @Test
+    fun `RF63_findExceptionalOriginalsReturnsOnlyClosureCancelledFixed`() {
+        val slot = fixtures.slot()
+        val student = fixtures.monthlyStudent(slot)
+        val closedFixed = fixtures.booking(student, slot, status = "CANCELLED", cancellationReason = "WORKSHOP_CLOSURE", date = LocalDate.of(2001, 3, 1))
+        fixtures.booking(student, slot, type = "DROP_IN", status = "CANCELLED", cancellationReason = "WORKSHOP_CLOSURE", date = LocalDate.of(2001, 3, 8))
+        val absence = absence(student, slot, LocalDate.of(2001, 3, 15))
+        fixtures.booking(
+            student, slot, type = "MAKEUP", status = "CANCELLED", cancellationReason = "WORKSHOP_CLOSURE",
+            originalBookingId = absence, date = LocalDate.of(2001, 4, 12),
+        )
+        fixtures.booking(student, slot, status = "CANCELLED", cancellationReason = "WITHDRAWAL", date = LocalDate.of(2001, 3, 22))
+        fixtures.booking(student, slot, status = "CANCELLED", cancellationReason = "STUDENT", date = LocalDate.of(2001, 3, 29))
+
+        val found = bookings.findExceptionalOriginals(student)
+
+        assertThat(found.map { it.id }).containsExactly(closedFixed)
+    }
+
+    @Test
+    fun `RF63_settleUnrecordedMakeupsIgnoresExceptionalMakeups`() {
+        val slot = fixtures.slot()
+        val student = fixtures.monthlyStudent(slot)
+        val closed = fixtures.booking(student, slot, status = "CANCELLED", cancellationReason = "WORKSHOP_CLOSURE", date = LocalDate.of(2001, 3, 1))
+        val marchAbsence = absence(student, slot, LocalDate.of(2001, 3, 8))
+        fixtures.booking(student, slot, type = "MAKEUP", status = "UNRECORDED", originalBookingId = closed, date = LocalDate.of(2001, 4, 12))
+
+        bookings.settleUnrecordedMakeups()
+
+        assertThat(statusOf(marchAbsence)).isEqualTo("ABSENT_RECOVERABLE")
+    }
+
     // ---- iteration 7a: locking the future bookings of a student or a slot ----
 
     @Test

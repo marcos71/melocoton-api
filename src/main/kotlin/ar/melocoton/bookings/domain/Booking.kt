@@ -181,13 +181,21 @@ class Booking(
     }
 
     /**
-     * Called on the original absence once its make-up has a result (RN-10, D-37, DI-106). A late Presente
-     * reverts a Not recoverable absence to Made up.
+     * Called on the original once its make-up has a result (RN-10, D-37, DI-106). A late Presente reverts a Not
+     * recoverable absence to Made up.
+     *
+     * An exceptional original (D-36, DI-215) never uses a month's entitlement: Presente turns its Cancelled
+     * status into Made up (TT:40); any other result leaves it Cancelled, so the exceptional right is consumed
+     * without touching the original.
      *
      * @return true when the make-up consumed the entitlement of the original's month
      */
     fun applyMakeupResult(makeup: Booking): Boolean {
         require(makeup.originalBookingId == id) { "Booking ${makeup.id} is not a make-up of booking $id" }
+        if (isExceptionalOriginal) {
+            if (makeup.status == BookingStatus.PRESENT && status == BookingStatus.CANCELLED) status = BookingStatus.MADE_UP
+            return false
+        }
         val resolved = when (makeup.status) {
             BookingStatus.PRESENT -> BookingStatus.MADE_UP
             BookingStatus.ABSENT, BookingStatus.UNRECORDED -> BookingStatus.NOT_RECOVERABLE
