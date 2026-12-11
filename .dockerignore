@@ -1,0 +1,16 @@
+.git
+.gitignore
+.gitattributes
+.gradle
+.kotlin
+.idea
+.vscode
+*.iml
+out
+build
+.env
+.env.*
+!.env.example
+Dockerfile
+.dockerignore
+README.md
