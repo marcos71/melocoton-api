@@ -59,22 +59,13 @@ class StudentQueriesJdbc(private val jdbc: JdbcTemplate) : StudentQueries {
     }
 
     override fun findUpcomingLessons(id: Long, fromDate: LocalDate): List<UpcomingLesson> = jdbc.query(
-        """SELECT b.id, b.lesson_date, b.type, sl.id AS slot_id, sl.day_of_week, sl.start_time, sl.end_time
-           FROM booking b JOIN slot sl ON sl.id = b.slot_id
-           WHERE b.student_id = ? AND b.status = ? AND b.lesson_date >= ?
-           ORDER BY b.lesson_date, sl.start_time, b.id""",
-        { rs, _ ->
-            UpcomingLesson(
-                bookingId = rs.getLong("id"),
-                lessonDate = rs.getObject("lesson_date", LocalDate::class.java),
-                slotId = rs.getLong("slot_id"),
-                dayOfWeek = DayOfWeek.of(rs.getInt("day_of_week")),
-                startTime = rs.getObject("start_time", LocalTime::class.java),
-                endTime = rs.getObject("end_time", LocalTime::class.java),
-                type = BookingType.valueOf(rs.getString("type")),
-            )
-        },
+        UPCOMING_LESSONS_SELECT, UPCOMING_LESSON_ROW,
         id, BookingStatus.SCHEDULED.name, fromDate,
+    )
+
+    override fun findUpcomingLessons(id: Long, fromDate: LocalDate, limit: Int): List<UpcomingLesson> = jdbc.query(
+        "$UPCOMING_LESSONS_SELECT LIMIT ?", UPCOMING_LESSON_ROW,
+        id, BookingStatus.SCHEDULED.name, fromDate, limit,
     )
 
     override fun findUnfinishedPieces(studentId: Long): List<UnfinishedPiece> = jdbc.query(
@@ -84,6 +75,12 @@ class StudentQueriesJdbc(private val jdbc: JdbcTemplate) : StudentQueries {
         { rs, _ -> UnfinishedPiece(rs.getLong("id"), rs.getString("name"), PieceStatus.valueOf(rs.getString("status"))) },
         studentId, PieceStatus.FINISHED.name,
     )
+
+    override fun countPiecesByStatus(studentId: Long): Map<PieceStatus, Int> = jdbc.query(
+        "SELECT status, count(*) AS total FROM piece WHERE student_id = ? AND voided_at IS NULL GROUP BY status",
+        { rs, _ -> PieceStatus.valueOf(rs.getString("status")) to rs.getInt("total") },
+        studentId,
+    ).toMap()
 
     override fun findOwnerByEmail(email: String): EmailOwner? = jdbc.query(
         "SELECT u.id, u.name FROM app_user u JOIN student s ON s.user_id = u.id WHERE lower(u.email) = lower(?)",
@@ -99,6 +96,24 @@ class StudentQueriesJdbc(private val jdbc: JdbcTemplate) : StudentQueries {
             FROM student s
             JOIN app_user u ON u.id = s.user_id
             LEFT JOIN slot sl ON sl.id = s.fixed_slot_id"""
+
+        const val UPCOMING_LESSONS_SELECT = """
+            SELECT b.id, b.lesson_date, b.type, sl.id AS slot_id, sl.day_of_week, sl.start_time, sl.end_time
+            FROM booking b JOIN slot sl ON sl.id = b.slot_id
+            WHERE b.student_id = ? AND b.status = ? AND b.lesson_date >= ?
+            ORDER BY b.lesson_date, sl.start_time, b.id"""
+
+        val UPCOMING_LESSON_ROW = RowMapper { rs, _ ->
+            UpcomingLesson(
+                bookingId = rs.getLong("id"),
+                lessonDate = rs.getObject("lesson_date", LocalDate::class.java),
+                slotId = rs.getLong("slot_id"),
+                dayOfWeek = DayOfWeek.of(rs.getInt("day_of_week")),
+                startTime = rs.getObject("start_time", LocalTime::class.java),
+                endTime = rs.getObject("end_time", LocalTime::class.java),
+                type = BookingType.valueOf(rs.getString("type")),
+            )
+        }
 
         val PROFILE_ROW = RowMapper { rs, _ ->
             StudentProfile(
