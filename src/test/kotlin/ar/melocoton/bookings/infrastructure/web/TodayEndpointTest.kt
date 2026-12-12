@@ -105,7 +105,7 @@ class TodayEndpointTest(
         val booking = lesson["bookings"][0]
         assertThat(lesson.propertyNames()).containsExactlyInAnyOrder(
             "slotId", "startTime", "endTime", "phase", "capacity", "occupancy", "overbooked",
-            "expectedCount", "pendingAttendanceCount", "bookings",
+            "closed", "closureReason", "expectedCount", "pendingAttendanceCount", "bookings",
         )
         assertThat(booking.propertyNames()).containsExactlyInAnyOrder(
             "id", "type", "status", "allowedMarks", "student", "prepaymentStatus", "pieces",
@@ -203,15 +203,31 @@ class TodayEndpointTest(
     }
 
     @Test
-    fun `DI102_todayOmitsClosedLessons`() {
+    fun `RF51_closedLessonListedAsClosedWithNoBookings`() {
         val closed = lessonWithOneStudent()
         val open = lessonWithOneStudent()
-        fixtures.lessonClosure(closed, FixedClockTestConfig.TODAY)
+        fixtures.lessonClosure(closed, FixedClockTestConfig.TODAY, reason = "Feriado")
+        jdbc.update("UPDATE booking SET status = 'CANCELLED', cancellation_reason = 'WORKSHOP_CLOSURE' WHERE slot_id = ?", closed)
 
         val result = today(tokenFor(Role.LEAD_TEACHER)).andExpect { status { isOk() } }
 
-        val slotIds = json.readTree(result.andReturn().response.contentAsString)["lessons"].values().map { it["slotId"].asLong() }
-        assertThat(slotIds).contains(open).doesNotContain(closed)
+        val closedLesson = lessonNode(result, closed)
+        assertThat(closedLesson["closed"].asBoolean()).isTrue()
+        assertThat(closedLesson["closureReason"].asString()).isEqualTo("Feriado")
+        assertThat(closedLesson["bookings"].size()).isZero()
+        val openLesson = lessonNode(result, open)
+        assertThat(openLesson["closed"].asBoolean()).isFalse()
+        assertThat(openLesson["closureReason"].isNull).isTrue()
+    }
+
+    @Test
+    fun `RF51_assistantTeacherSeesTheClosureReason`() {
+        val closed = lessonWithOneStudent()
+        fixtures.lessonClosure(closed, FixedClockTestConfig.TODAY, reason = "Feriado")
+
+        val result = today(tokenFor(Role.ASSISTANT_TEACHER)).andExpect { status { isOk() } }
+
+        assertThat(lessonNode(result, closed)["closureReason"].asString()).isEqualTo("Feriado")
     }
 
     @Test
