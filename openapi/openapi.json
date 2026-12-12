@@ -6153,6 +6153,11 @@
             "format" : "int64",
             "description" : "The absence a make-up recovers; null for any other booking"
           },
+          "originalKind" : {
+            "type" : [ "string", "null" ],
+            "description" : "For a make-up, what it recovers: ABSENCE (RN-01 applies) or EXCEPTIONAL, a lesson closed by the workshop (RF-63, DI-202). Null for any other booking",
+            "enum" : [ "ABSENCE", "EXCEPTIONAL" ]
+          },
           "originalLessonDate" : {
             "type" : [ "string", "null" ],
             "format" : "date",
@@ -6233,7 +6238,8 @@
             "$ref" : "#/components/schemas/CancelledMakeupBookingResponse"
           },
           "entitlementRestored" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "True when the right was returned: the month's make-up right for an ABSENCE make-up, or the exceptional make-up itself for an EXCEPTIONAL one (DI-202)"
           }
         },
         "required" : [ "booking", "entitlementRestored" ]

@@ -76,7 +76,11 @@ fun MakeupTargets.toResponse() = MakeupTargetsResponse(horizonEnd, lessons.map {
 class CancelMakeupRequest(val acceptLateCancellation: Boolean = false)
 
 /** A cancelled make-up and whether the month's entitlement went back to the student (RN-08). */
-data class CancelledMakeupResponse(val booking: CancelledMakeupBookingResponse, val entitlementRestored: Boolean)
+data class CancelledMakeupResponse(
+    val booking: CancelledMakeupBookingResponse,
+    @field:Schema(description = "True when the right was returned: the month's make-up right for an ABSENCE make-up, or the exceptional make-up itself for an EXCEPTIONAL one (DI-202)")
+    val entitlementRestored: Boolean,
+)
 
 data class CancelledMakeupBookingResponse(
     val id: Long,
@@ -111,6 +115,8 @@ data class CalendarBookingResponse(
     val originalBookingId: Long?,
     @field:Schema(type = "string", format = "date", nullable = true, description = "Date of that absence")
     val originalLessonDate: LocalDate?,
+    @field:Schema(nullable = true, description = "For a make-up, what it recovers: ABSENCE (RN-01 applies) or EXCEPTIONAL, a lesson closed by the workshop (RF-63, DI-202). Null for any other booking")
+    val originalKind: MakeupCandidateKind?,
     @field:Schema(type = "string", format = "date", nullable = true, description = "Last day to ask for a make-up, inclusive; when status is ABSENT_RECOVERABLE, and also for a closed lesson whose exceptional make-up is available")
     val requestDeadline: LocalDate?,
 )
@@ -122,7 +128,7 @@ fun List<CalendarBooking>.toResponse() = CalendarResponse(
     map {
         CalendarBookingResponse(
             it.id, it.lessonDate, it.startTime, it.endTime, it.type, it.status, it.cancellationReason, it.closureReason,
-            it.originalBookingId, it.originalLessonDate, it.requestDeadline,
+            it.originalBookingId, it.originalLessonDate, it.originalKind, it.requestDeadline,
         )
     },
 )

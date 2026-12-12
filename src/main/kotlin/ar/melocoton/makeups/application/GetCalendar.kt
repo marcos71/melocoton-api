@@ -4,6 +4,7 @@ import ar.melocoton.bookings.application.port.BookingRepository
 import ar.melocoton.bookings.domain.BookingStatus
 import ar.melocoton.bookings.domain.BookingType
 import ar.melocoton.bookings.domain.CancellationReason
+import ar.melocoton.bookings.domain.MakeupCandidateKind
 import ar.melocoton.bookings.domain.effectiveAbsenceStatus
 import ar.melocoton.bookings.domain.effectiveStatus
 import ar.melocoton.bookings.domain.visibleRequestDeadline
@@ -34,6 +35,8 @@ data class CalendarBooking(
     val closureReason: String?,
     val originalBookingId: Long?,
     val originalLessonDate: LocalDate?,
+    /** DI-243: for a make-up, what it recovers (DI-215); null otherwise. */
+    val originalKind: MakeupCandidateKind?,
     /** Only for an absence that can still be recovered, or a closed lesson whose exceptional make-up is available (RF-13, RF-63). */
     val requestDeadline: LocalDate?,
 )
@@ -70,6 +73,6 @@ class GetCalendar(
     }
 
     private fun CalendarBookingRow.toCalendarBooking(status: BookingStatus, requestDeadline: LocalDate?) = CalendarBooking(
-        id, lessonDate, startTime, endTime, type, status, cancellationReason, closureReason, originalBookingId, originalLessonDate, requestDeadline,
+        id, lessonDate, startTime, endTime, type, status, cancellationReason, closureReason, originalBookingId, originalLessonDate, originalKind, requestDeadline,
     )
 }
