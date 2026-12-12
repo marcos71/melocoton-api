@@ -293,4 +293,30 @@ class ExceptionalMakeupEndpointTest(
         assertThat(entry["cancellationReason"].asString()).isEqualTo("WORKSHOP_CLOSURE")
         assertThat(entry["requestDeadline"].asString()).isEqualTo("2027-02-24")
     }
+
+    @Test
+    fun `DI243_calendarTellsTheKindOfEachMakeup`() {
+        val studentId = student()
+        val absence = absence(studentId)
+        val absenceMakeup = makeup(studentId, absence, fridaySlot, friday)
+        val closed = closedBookingOf(studentId)
+        val exceptionalMakeup = makeup(studentId, closed, fridaySlot, LocalDate.of(2026, 11, 27))
+
+        assertThat(calendarEntry(studentId, absenceMakeup)["originalKind"].asString()).isEqualTo("ABSENCE")
+        assertThat(calendarEntry(studentId, exceptionalMakeup)["originalKind"].asString()).isEqualTo("EXCEPTIONAL")
+        assertThat(calendarEntry(studentId, absence)["originalKind"]?.isNull ?: true).isTrue()
+        assertThat(calendarEntry(studentId, closed)["originalKind"]?.isNull ?: true).isTrue()
+    }
+
+    @Test
+    fun `DI243_teacherCalendarOfAStudentTellsTheKind`() {
+        val studentId = student()
+        val closed = closedBookingOf(studentId)
+        val exceptionalMakeup = makeup(studentId, closed, fridaySlot, LocalDate.of(2026, 11, 27))
+
+        val entry = api.jsonOf(api.get(api.lead(), "/students/$studentId/calendar?month=2026-11").andExpect { status { isOk() } })["bookings"]
+            .first { it["id"].asLong() == exceptionalMakeup }
+
+        assertThat(entry["originalKind"].asString()).isEqualTo("EXCEPTIONAL")
+    }
 }
