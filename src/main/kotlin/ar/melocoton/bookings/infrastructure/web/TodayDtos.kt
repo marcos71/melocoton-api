@@ -27,9 +27,9 @@ import java.time.LocalTime
 data class TodayResponse(
     @field:Schema(type = "string", format = "date", example = "2026-12-03", description = "Today in the workshop time zone")
     val date: LocalDate,
-    @field:Schema(description = "Every active slot of today's weekday, by start time (DI-102)")
+    @field:Schema(description = "Every active slot of today's weekday by start time, closed ones included and marked (DI-102, DI-233)")
     val lessons: List<TodayLessonResponse>,
-    @field:Schema(description = "Only when there is no lesson today (RF-43); null when there are no active slots")
+    @field:Schema(description = "Only when no lesson is given today: none, or all closed (RF-43, DI-233); null when there are no active slots")
     val nextLesson: NextLessonResponse?,
 )
 
@@ -46,6 +46,10 @@ data class TodayLessonResponse(
     val occupancy: Int,
     @field:Schema(description = "More places occupied than the capacity (DI-43)")
     val overbooked: Boolean,
+    @field:Schema(description = "The workshop closed this lesson (RF-51): nobody comes that day")
+    val closed: Boolean,
+    @field:Schema(description = "Why the workshop closed this lesson (D-47, DI-233); null when not closed")
+    val closureReason: String?,
     @field:Schema(description = "Bookings of the lesson that are not cancelled: the M of \"Falta registrar: N de M\"")
     val expectedCount: Int,
     @field:Schema(description = "Bookings still waiting for attendance: the N of \"Falta registrar: N de M\" (DI-49)")
@@ -108,6 +112,8 @@ private fun TodayLesson.toResponse() = TodayLessonResponse(
     capacity = capacity,
     occupancy = occupancy,
     overbooked = overbooked,
+    closed = closed,
+    closureReason = closureReason,
     expectedCount = expectedCount,
     pendingAttendanceCount = pendingAttendanceCount,
     bookings = bookings.map { it.toResponse() },

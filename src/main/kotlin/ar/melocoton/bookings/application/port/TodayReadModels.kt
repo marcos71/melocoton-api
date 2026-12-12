@@ -28,12 +28,14 @@ data class TodayBookingRow(
 /** A piece that is still being worked on, as the query returns it. */
 data class TodayPieceRow(val id: Long, val studentId: Long, val name: String, val status: PieceStatus)
 
-/** The Hoy screen (CU-05, RF-41). [nextLesson] is set only when there is no lesson today (RF-43). */
+/** The Hoy screen (CU-05, RF-41). [nextLesson] is set only when no lesson is given today: none, or all closed (RF-43, DI-233). */
 data class TodayView(val date: LocalDate, val lessons: List<TodayLesson>, val nextLesson: NextLesson?)
 
 /**
  * A lesson of today. [expectedCount] is every booking that is not cancelled; [pendingAttendanceCount] those
- * still waiting for attendance, "Falta registrar: N de M" (DI-49).
+ * still waiting for attendance, "Falta registrar: N de M" (DI-49). [closed]: the workshop closed this lesson
+ * (RF-51, DI-233); it has no bookings. [closureReason]: the reason the lead teacher wrote when closing (D-47, DI-233);
+ * null when not closed.
  */
 data class TodayLesson(
     val slotId: Long,
@@ -43,6 +45,8 @@ data class TodayLesson(
     val capacity: Int,
     val occupancy: Int,
     val overbooked: Boolean,
+    val closed: Boolean,
+    val closureReason: String?,
     val expectedCount: Int,
     val pendingAttendanceCount: Int,
     val bookings: List<TodayBooking>,

@@ -38,8 +38,8 @@ import java.time.LocalDateTime
  * CU-05 steps 1-4 and 2a-2b: today's lessons with their bookings, the students' active pieces and,
  * when there is no lesson today, the next one (RF-41, RF-42, RF-43). Every active slot of today's weekday
  * is listed, even without bookings (DI-102). Booking statuses are the effective ones (RN-21), so the view
- * is right after 23:59 even if the close-attendance job has not run. A closed lesson is not given, so it is not listed
- * and the next lesson skips it (RF-51, DI-102, DI-199).
+ * is right after 23:59 even if the close-attendance job has not run. A closed lesson is listed and marked closed,
+ * the next lesson skips it, and the next lesson is shown when no lesson is given today (RF-51, DI-102, DI-199, DI-233).
  * Read only: each query is one round trip for all the lessons.
  */
 @Service
@@ -58,7 +58,7 @@ class GetTodayView(
         val activeSlots = slots.findAll(SlotStatusFilter.ACTIVE)
         val closed = closures.findClosedLessons(activeSlots.map { it.id }, today, to = null)
         val slotsToday = activeSlots
-            .filter { it.dayOfWeek == today.dayOfWeek && LessonKey(it.id, today) !in closed }
+            .filter { it.dayOfWeek == today.dayOfWeek }
             .sortedWith(compareBy({ it.startTime }, { it.id }))
 
         val bookingsBySlot = queries.findBookings(slotsToday.map { it.id }, today).groupBy { it.slotId }
@@ -67,8 +67,14 @@ class GetTodayView(
 
         val standings = standingsOf(viewer, studentIds, today)
 
-        val lessons = slotsToday.map { toLesson(it, bookingsBySlot[it.id].orEmpty(), piecesByStudent, standings, now) }
-        val nextLesson = if (lessons.isEmpty()) nextLessonAfter(activeSlots.map { it.toSchedule() }, today, closed) else null
+        val closureReasons = closureReasonsOfToday(slotsToday, today, closed)
+        val lessons = slotsToday.map {
+            toLesson(
+                it, bookingsBySlot[it.id].orEmpty(), piecesByStudent, standings, now,
+                closed = LessonKey(it.id, today) in closed, closureReason = closureReasons[it.id],
+            )
+        }
+        val nextLesson = if (lessons.all { it.closed }) nextLessonAfter(activeSlots.map { it.toSchedule() }, today, closed) else null
         return TodayView(today, lessons, nextLesson)
     }
 
@@ -78,11 +84,13 @@ class GetTodayView(
         piecesByStudent: Map<Long, List<TodayPieceRow>>,
         standings: Map<Long, PaymentStanding>,
         now: LocalDateTime,
+        closed: Boolean,
+        closureReason: String?,
     ): TodayLesson {
         val bookings = rows.map { it.toBooking(slot, piecesByStudent[it.studentId].orEmpty(), standings[it.studentId], now) }
         val lesson = lessonOf(
             slot.id, slot.dayOfWeek, slot.startTime, slot.endTime, Slot.CAPACITY, now.toLocalDate(),
-            occupancyOf(bookings.map { it.status }), now, closed = false,
+            occupancyOf(bookings.map { it.status }), now, closed = closed,
         )
         return TodayLesson(
             slotId = slot.id,
@@ -92,11 +100,19 @@ class GetTodayView(
             capacity = lesson.capacity,
             occupancy = lesson.occupancy,
             overbooked = lesson.overbooked,
+            closed = lesson.closed,
+            closureReason = closureReason,
             expectedCount = bookings.size,
             pendingAttendanceCount = bookings.count { it.status == BookingStatus.SCHEDULED },
             bookings = bookings,
         )
     }
+
+    /** The reason of each closed lesson of today by slot id, read in one query and only when something is closed (D-47, DI-233). */
+    private fun closureReasonsOfToday(slotsToday: List<Slot>, today: LocalDate, closed: Set<LessonKey>): Map<Long, String> =
+        closures.findByLessons(slotsToday.map { LessonKey(it.id, today) }.filter { it in closed })
+            .mapKeys { it.key.slotId }
+            .mapValues { it.value.reason }
 
     private fun TodayBookingRow.toBooking(
         slot: Slot,

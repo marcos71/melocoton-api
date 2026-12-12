@@ -213,6 +213,47 @@ class GetTodayViewTest(
     }
 
     @Test
+    fun `RF51_closedLessonListedAsClosedWithNoBookings`() {
+        val closedSlot = slot(start = "09:00", end = "11:00")
+        val openSlot = slot(start = "18:00", end = "20:00")
+        fixtures.lessonClosure(closedSlot, today, reason = "Feriado")
+        fixtures.booking(
+            fixedStudent("Ana", closedSlot), closedSlot, type = "FIXED", status = "CANCELLED", date = today,
+            cancellationReason = "WORKSHOP_CLOSURE",
+        )
+
+        val view = useCaseAt("12:00").view(Role.LEAD_TEACHER)
+
+        val closedLesson = view.lessons.single { it.slotId == closedSlot }
+        assertThat(closedLesson.closed).isTrue()
+        assertThat(closedLesson.bookings).isEmpty()
+        assertThat(closedLesson.expectedCount).isZero()
+        assertThat(closedLesson.pendingAttendanceCount).isZero()
+        assertThat(closedLesson.occupancy).isZero()
+        assertThat(closedLesson.closureReason).isEqualTo("Feriado")
+        val openLesson = view.lessons.single { it.slotId == openSlot }
+        assertThat(openLesson.closed).isFalse()
+        assertThat(openLesson.closureReason).isNull()
+        assertThat(view.nextLesson).isNull()
+    }
+
+    @Test
+    fun `DI233_onlyLessonTodayIsClosedStillShowsNextLesson`() {
+        deactivateEverySlot()
+        val thursdaySlot = slot()
+        val friday = slot(day = 5, start = "17:00", end = "19:00")
+        fixtures.lessonClosure(thursdaySlot, today)
+
+        val view = useCaseAt("12:00").view(Role.LEAD_TEACHER)
+
+        assertThat(view.lessons.map { it.slotId }).containsExactly(thursdaySlot)
+        assertThat(view.lessons.single().closed).isTrue()
+        val next = checkNotNull(view.nextLesson)
+        assertThat(next.slotId).isEqualTo(friday)
+        assertThat(next.lessonDate).isEqualTo(LocalDate.of(2026, 11, 20))
+    }
+
+    @Test
     fun `lessonPhase_inProgressDuringTheLesson`() {
         val slotId = slot(start = "18:00", end = "20:00")
 
