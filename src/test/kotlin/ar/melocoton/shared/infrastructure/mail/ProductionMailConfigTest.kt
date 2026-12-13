@@ -19,9 +19,7 @@ class ProductionMailConfigTest {
 
     @Configuration
     class Support {
-        @Bean
-        fun restClientBuilder(): RestClient.Builder = RestClient.builder()
-
+        // Only what the real app provides: Boot 4 registers no RestClient.Builder bean here.
         @Bean
         fun clock(): Clock = Clock.systemUTC()
 
@@ -62,6 +60,17 @@ class ProductionMailConfigTest {
     fun `DI13 production with every Gmail variable uses Gmail`() {
         contextFor("prod").withPropertyValues(*allGmailVariables).run { context ->
             assertThat(context.getBean(Mailer::class.java)).isInstanceOf(GmailMailer::class.java)
+        }
+    }
+
+    @Test
+    fun `DI13 production mail config needs no RestClient builder bean`() {
+        listOf(emptyArray(), allGmailVariables).forEach { variables ->
+            contextFor("prod").withPropertyValues(*variables).run { context ->
+                assertThat(context).hasNotFailed()
+                assertThat(context.getBeanNamesForType(RestClient.Builder::class.java)).isEmpty()
+                assertThat(context).hasSingleBean(Mailer::class.java)
+            }
         }
     }
 

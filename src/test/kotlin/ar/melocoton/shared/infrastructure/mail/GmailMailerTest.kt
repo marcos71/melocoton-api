@@ -106,7 +106,7 @@ class GmailMailerTest {
         }
         http.start()
         try {
-            val client = gmailRestClient(RestClient.builder(), properties.timeout)
+            val client = gmailRestClient(properties.timeout)
             val timingOut = GmailMailer(client, tokens, sameThread, properties, sendUrl = "http://localhost:${http.address.port}/send")
 
             timingOut.send(mail)

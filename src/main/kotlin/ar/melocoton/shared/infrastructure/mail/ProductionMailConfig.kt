@@ -15,10 +15,10 @@ import java.time.Duration
 import java.util.concurrent.Executor
 
 /** A client whose connection and read time out after [timeout] (02: 5 s). */
-internal fun gmailRestClient(builder: RestClient.Builder, timeout: Duration): RestClient {
+internal fun gmailRestClient(timeout: Duration): RestClient {
     val factory = JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(timeout).build())
     factory.setReadTimeout(timeout)
-    return builder.requestFactory(factory).build()
+    return RestClient.builder().requestFactory(factory).build()
 }
 
 /**
@@ -36,14 +36,13 @@ class ProductionMailConfig {
     @Bean
     fun mailer(
         properties: GmailProperties,
-        restClientBuilder: RestClient.Builder,
         clock: Clock,
         @Qualifier("applicationTaskExecutor") executor: Executor,
     ): Mailer {
         val missing = properties.missing()
         return when {
             missing.isEmpty() -> {
-                val restClient = gmailRestClient(restClientBuilder, properties.timeout)
+                val restClient = gmailRestClient(properties.timeout)
                 GmailMailer(restClient, GmailAccessTokens(restClient, properties, clock), executor, properties)
             }
             missing.size == ALL_SETTINGS -> {
