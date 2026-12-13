@@ -1,0 +1,45 @@
+# The timer of the API (DI-101, DI-201, RNF-18): GitHub Actions calls the job endpoints.
+# No concurrency group on purpose: GitHub keeps one pending run per group and could drop the nightly one.
+# Overlapping runs are safe, the jobs are idempotent and the API locks.
+name: Scheduled jobs
+
+on:
+  schedule:
+    # Every 15 minutes, offset from the top of the hour, when GitHub's scheduler is most congested.
+    - cron: "7,22,37,52 * * * *"
+    # 23:59 in Buenos Aires (UTC-3, no daylight saving time).
+    - cron: "59 2 * * *"
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: "Jobs to run, separated by spaces (see scripts/run-jobs.sh)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      API_BASE_URL: ${{ vars.API_BASE_URL }}
+      JOBS_SERVICE_TOKEN: ${{ secrets.JOBS_SERVICE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Every 15 minutes
+        if: github.event.schedule == '7,22,37,52 * * * *'
+        run: scripts/run-jobs.sh expire-counter-proposals expire-pending-requests close-attendance apply-scheduled-withdrawals
+
+      - name: Nightly 23:59
+        if: github.event.schedule == '59 2 * * *'
+        run: scripts/run-jobs.sh close-attendance expire-absences extend-rolling-window
+
+      - name: By hand
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          REQUESTED_JOBS: ${{ inputs.jobs }}
+        # Unquoted on purpose: the input is a list separated by spaces, validated by the script.
+        run: scripts/run-jobs.sh $REQUESTED_JOBS

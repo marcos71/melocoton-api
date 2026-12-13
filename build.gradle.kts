@@ -37,6 +37,8 @@ dependencies {
 	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0")
 	// springdoc reads Kotlin nullability through Jackson 2 to mark non-null fields as required
 	implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
+	// Builds the RFC 822 message the Gmail API sends (DI-13): encoding, address validation and header safety
+	implementation("org.eclipse.angus:jakarta.mail")
 	runtimeOnly("org.postgresql:postgresql")
 	testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-flyway-test")

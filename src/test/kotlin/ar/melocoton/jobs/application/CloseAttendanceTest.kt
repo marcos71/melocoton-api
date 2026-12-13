@@ -31,11 +31,11 @@ class CloseAttendanceTest(
     private val fixtures = SchemaFixtures(jdbc)
     private val today = LocalDate.of(2005, 5, 10)
 
-    private fun closeAt(time: LocalTime) =
-        CloseAttendance(bookings, clockAt(time)).close()
+    private fun closeAt(time: LocalTime, day: LocalDate = today) =
+        CloseAttendance(bookings, clockAt(time, day)).close()
 
-    private fun clockAt(time: LocalTime): Clock =
-        Clock.fixed(LocalDateTime.of(today, time).atZone(WorkshopTime.ZONE).toInstant(), WorkshopTime.ZONE)
+    private fun clockAt(time: LocalTime, day: LocalDate = today): Clock =
+        Clock.fixed(LocalDateTime.of(day, time).atZone(WorkshopTime.ZONE).toInstant(), WorkshopTime.ZONE)
 
     private fun booking(date: LocalDate, type: String = "FIXED", status: String = "SCHEDULED"): Long {
         val slot = fixtures.slot()
@@ -147,5 +147,28 @@ class CloseAttendanceTest(
         val result = CloseAttendance(bookings, clock).close()
 
         assertThat(result.ranAt).isEqualTo(clock.instant())
+    }
+
+    @Test
+    fun `DI201 a nightly close delayed to 00_30 the next day closes the previous day and leaves today scheduled`() {
+        val lessonDay = booking(today)
+        val dayBefore = booking(today.minusDays(1))
+        val nextDay = booking(today.plusDays(1))
+
+        val result = closeAt(LocalTime.of(0, 30), day = today.plusDays(1))
+
+        assertThat(result.affected).isEqualTo(2)
+        assertThat(statuses(lessonDay, dayBefore, nextDay)).containsExactly("UNRECORDED", "UNRECORDED", "SCHEDULED")
+    }
+
+    @Test
+    fun `DI201 a 15-minute close during the day closes the previous day when the nightly run was missed`() {
+        val lessonDay = booking(today)
+        val nextDay = booking(today.plusDays(1))
+
+        val result = closeAt(LocalTime.of(10, 0), day = today.plusDays(1))
+
+        assertThat(result.affected).isEqualTo(1)
+        assertThat(statuses(lessonDay, nextDay)).containsExactly("UNRECORDED", "SCHEDULED")
     }
 }

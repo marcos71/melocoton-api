@@ -3,3 +3,9 @@ melocoton:
   dev-seed:
     # Password of every sample account (DevSeed). Set it in .env; 10 to 128 characters.
     password: ${DEV_SEED_PASSWORD}
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

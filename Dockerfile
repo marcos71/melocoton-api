@@ -7,7 +7,7 @@ WORKDIR /workspace
 # Wrapper and build files first so the dependency layer is cached
 COPY gradlew settings.gradle.kts build.gradle.kts ./
 COPY gradle gradle
-RUN sh ./gradlew dependencies --no-daemon > /dev/null
+RUN chmod +x gradlew && sh ./gradlew dependencies --no-daemon > /dev/null
 
 COPY src src
 COPY openapi openapi
@@ -22,8 +22,10 @@ COPY --from=build --chown=app:app /workspace/app.jar app.jar
 USER app
 
 # Tuned for a 512 MB container; override JAVA_OPTS from the environment
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k -XX:+ExitOnOutOfMemoryError -XX:TieredStopAtLevel=1 -Duser.timezone=UTC"
+# Heap at 50% leaves room for metaspace (Hibernate, springdoc, Bouncy Castle), threads and the code
+# cache (P-09). TieredStopAtLevel=1 favors cold start over peak throughput.
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=50 -XX:InitialRAMPercentage=5 -XX:+UseSerialGC -Xss512k -XX:ReservedCodeCacheSize=64m -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Duser.timezone=UTC"
 
-# Render injects PORT; exec makes java PID 1 so it receives SIGTERM
+# Render injects PORT (read in application.yml); exec makes java PID 1 so it receives SIGTERM
 EXPOSE 8080
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -Dserver.port=${PORT:-8080} -jar app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

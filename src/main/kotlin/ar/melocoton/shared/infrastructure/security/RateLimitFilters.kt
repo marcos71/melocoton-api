@@ -16,9 +16,10 @@ import java.time.Clock
  * succeeds, fails or has an invalid body, and the check runs before authentication, so a flood of
  * guesses never reaches the password check.
  *
- * The IP is `request.remoteAddr`. Behind a proxy it is the proxy's address unless the server is
- * configured to honor the forwarded headers (`server.forward-headers-strategy`, a deployment
- * concern); this class never reads `X-Forwarded-For` itself, because a client could forge it.
+ * The IP is `request.remoteAddr`. Behind the platform proxy it is the real client address because
+ * `server.forward-headers-strategy: native` makes Tomcat honor `X-Forwarded-For`, and only when
+ * the sender is an internal proxy; this class never reads the header itself, because a client
+ * could forge it.
  *
  * A rejected attempt is not counted again (see [SlidingWindowRateLimiter]). State is in memory:
  * per instance, and reset on restart.
