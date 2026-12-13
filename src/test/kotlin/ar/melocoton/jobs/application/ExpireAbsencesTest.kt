@@ -38,9 +38,9 @@ class ExpireAbsencesTest(
     private val now = LocalDateTime.of(today, LocalTime.NOON)
     private val oldAbsenceDate = LocalDate.of(2005, 1, 10)
 
-    private fun job() = ExpireAbsences(
+    private fun job(at: LocalDateTime = now) = ExpireAbsences(
         students, bookings, requests, settings, runner,
-        Clock.fixed(now.atZone(WorkshopTime.ZONE).toInstant(), WorkshopTime.ZONE),
+        Clock.fixed(at.atZone(WorkshopTime.ZONE).toInstant(), WorkshopTime.ZONE),
     )
 
     private class Student(val id: Long, val slot: Long)
@@ -135,5 +135,39 @@ class ExpireAbsencesTest(
         assertThat(first.affected).isEqualTo(1)
         assertThat(second.affected).isZero()
         assertThat(statusOf(expired)).isEqualTo("NOT_RECOVERABLE")
+    }
+
+    @Test
+    fun `DI201 expire-absences delayed to 00_30 settles the absences whose window closed the previous day and keeps the rest`() {
+        val student = student()
+        val lastDayOfWindow = LocalDate.of(2005, 9, 15)
+        val maxAge = settings.get().absenceMaxAgeMonths.toLong()
+        val windowClosedYesterday = absence(student, lastDayOfWindow.minusMonths(maxAge))
+        val windowClosesToday = absence(student, lastDayOfWindow.minusMonths(maxAge).plusDays(1))
+        val atMidnightAfter = LocalDateTime.of(lastDayOfWindow.plusDays(1), LocalTime.of(0, 30))
+
+        val result = job(atMidnightAfter).expire()
+
+        assertThat(result.affected).isEqualTo(1)
+        assertThat(statusOf(windowClosedYesterday)).isEqualTo("NOT_RECOVERABLE")
+        assertThat(statusOf(windowClosesToday)).isEqualTo("ABSENT_RECOVERABLE")
+    }
+
+    @Test
+    fun `DI201 the persisted result at 00_30 equals the effective state read at the same instant`() {
+        val student = student()
+        val lastDayOfWindow = LocalDate.of(2005, 9, 15)
+        val maxAge = settings.get().absenceMaxAgeMonths
+        val lessonDates = listOf(-1L, 0L, 1L).map { lastDayOfWindow.minusMonths(maxAge.toLong()).plusDays(it) }
+        val ids = lessonDates.map { absence(student, it) }
+        val at = LocalDateTime.of(lastDayOfWindow.plusDays(1), LocalTime.of(0, 30))
+        val makeups = bookings.findMakeupRecords(student.id)
+        val effectiveBefore = bookings.findRecoverableAbsences(student.id).associate {
+            it.id to effectiveAbsenceStatus(it.id, it.status, it.lessonDate, makeups, false, maxAge, at).name
+        }
+
+        job(at).expire()
+
+        assertThat(ids.map(::statusOf)).containsExactlyElementsOf(ids.map { effectiveBefore.getValue(it) })
     }
 }

@@ -1,3 +1,15 @@
+server:
+  # Render sets PORT.
+  port: ${PORT:8080}
+  # Behind the platform proxy: Tomcat's RemoteIpValve honors X-Forwarded-For and X-Forwarded-Proto
+  # only when the TCP peer is an internal proxy, and takes the rightmost untrusted address, so a
+  # client cannot forge its IP (DI-36). `framework` would trust any sender.
+  forward-headers-strategy: native
+  tomcat:
+    threads:
+      # The pool has 5 connections; 200 threads only cost memory in a 512 MB container (P-09).
+      max: 30
+
 spring:
   application:
     name: melocoton-api
@@ -18,6 +30,9 @@ spring:
     username: ${DB_APP_USER}
     password: ${DB_APP_PASSWORD}
     hikari:
+      # Small pool: the Supabase free pooler allows few connections and memory is tight (P-09).
+      maximum-pool-size: 5
+      minimum-idle: 1
       transaction-isolation: TRANSACTION_READ_COMMITTED
       # Set on every new connection (plan, section 4, item 3). The time zone is forced
       # because the JDBC driver would otherwise send the JVM's zone and override the
@@ -30,8 +45,16 @@ spring:
     user: ${DB_OWNER_USER}
     password: ${DB_OWNER_PASSWORD}
     placeholders:
-      # Role the migrations grant privileges to: the one the API connects with.
-      appRole: ${DB_APP_USER}
+      # Role the migrations grant privileges to. It is the login user unless a pooler changes
+      # it (Supabase logs in as melocoton_app.<project-ref> but the role is melocoton_app).
+      appRole: ${DB_APP_ROLE:${DB_APP_USER}}
+
+  task:
+    execution:
+      shutdown:
+        # A pending email finishes on redeploy instead of being cut off.
+        await-termination: true
+        await-termination-period: 20s
 
   jpa:
     open-in-view: false
@@ -40,6 +63,12 @@ spring:
       ddl-auto: validate
 
 springdoc:
+  # Closed by default so production exposes no API documentation; dev and test turn it on.
+  # The PWA uses the committed openapi/openapi.json, never the live document.
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:false}
   # Only the API's own endpoints go into the contract.
   paths-to-match: /api/**
   # Stable key order, so openapi/openapi.json only changes when the API changes.
@@ -67,6 +96,22 @@ melocoton:
     login-per-ip: 30
     per-user: 60
     window: 1m
+  bootstrap:
+    # First lead teacher (D-30), created at startup outside dev and test when all four are set.
+    # Remove them after the first start.
+    lead-teacher:
+      name: ${BOOTSTRAP_LEAD_TEACHER_NAME:}
+      email: ${BOOTSTRAP_LEAD_TEACHER_EMAIL:}
+      phone: ${BOOTSTRAP_LEAD_TEACHER_PHONE:}
+      password: ${BOOTSTRAP_LEAD_TEACHER_PASSWORD:}
+  mail:
+    # Production mail through the Gmail API (DI-13). Empty is allowed: dev and test use the console, and
+    # a production run without them starts with mail disabled.
+    from: ${MAIL_FROM:}
+    gmail:
+      client-id: ${GMAIL_CLIENT_ID:}
+      client-secret: ${GMAIL_CLIENT_SECRET:}
+      refresh-token: ${GMAIL_REFRESH_TOKEN:}
   jobs:
     # Secret the scheduler sends to call /api/v1/jobs/** (D-55): at least 32 characters.
     service-token: ${JOBS_SERVICE_TOKEN}

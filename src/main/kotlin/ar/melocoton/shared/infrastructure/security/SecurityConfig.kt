@@ -14,6 +14,9 @@ import org.springframework.security.oauth2.server.resource.web.BearerTokenResolv
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy
+import org.springframework.security.web.header.writers.StaticHeadersWriter
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 import org.springframework.security.web.util.matcher.OrRequestMatcher
 import org.springframework.security.web.util.matcher.RequestMatcher
@@ -50,6 +53,17 @@ class SecurityConfig {
             // CORS is checked before authentication, so the browser's preflight (which carries
             // no token) gets the rules of CorsConfig instead of a 401.
             cors { }
+            // Spring's defaults stay (nosniff, X-Frame-Options DENY, no-store, HSTS on secure requests).
+            headers {
+                referrerPolicy { policy = ReferrerPolicy.NO_REFERRER }
+                // Only for the API: Swagger UI, where it is enabled, needs scripts and styles.
+                addHeaderWriter(
+                    DelegatingRequestMatcherHeaderWriter(
+                        paths.matcher("/api/**"),
+                        StaticHeadersWriter("Content-Security-Policy", API_CONTENT_SECURITY_POLICY),
+                    ),
+                )
+            }
             // The token travels in a header, not in a cookie, so CSRF does not apply.
             csrf { disable() }
             // No server session: every request brings its token.
@@ -110,6 +124,9 @@ class SecurityConfig {
 
     companion object {
         private val paths = PathPatternRequestMatcher.withDefaults()
+
+        /** The API returns JSON only: nothing may be loaded or framed from its responses. */
+        private const val API_CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'"
 
         /** Endpoints that need no session. */
         val PUBLIC_API: RequestMatcher = OrRequestMatcher(

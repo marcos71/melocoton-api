@@ -30,3 +30,10 @@ melocoton:
   jobs:
     # Test-only token (D-55); production reads JOBS_SERVICE_TOKEN.
     service-token: test-only-service-token-for-melocoton-jobs-0123456789
+
+# OpenApiContractTest reads /v3/api-docs; production keeps the documentation closed.
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
