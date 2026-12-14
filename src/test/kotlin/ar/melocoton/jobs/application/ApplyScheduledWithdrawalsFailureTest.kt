@@ -26,6 +26,8 @@ class ApplyScheduledWithdrawalsFailureTest {
             if (calls == failingCall) throw failure
             return 1 as T
         }
+
+        override fun <T> inTransactionOrElse(onDatabaseFailure: (Exception) -> T, block: () -> T): T = inTransaction(block)
     }
 
     @Test

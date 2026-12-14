@@ -7,7 +7,9 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.dao.QueryTimeoutException
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.transaction.CannotCreateTransactionException
 
 /** The runner is not wrapped in a test transaction: it has to commit and roll back on its own. */
 @SpringBootTest
@@ -39,5 +41,36 @@ class SpringTransactionRunnerTest(
         }.hasMessage("boom")
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM slot WHERE id = ?", Int::class.java, slotId)).isZero()
+    }
+
+    @Test
+    fun `RF65_databaseFailureGoesToTheFallback`() {
+        val failure = QueryTimeoutException("timeout")
+        var received: Exception? = null
+
+        val result = transactions.inTransactionOrElse(onDatabaseFailure = { received = it; "fallback" }) { throw failure }
+
+        assertThat(result).isEqualTo("fallback")
+        assertThat(received).isSameAs(failure)
+    }
+
+    @Test
+    fun `RF65_transactionFailureGoesToTheFallback`() {
+        val result = transactions.inTransactionOrElse(onDatabaseFailure = { "fallback" }) {
+            throw CannotCreateTransactionException("down")
+        }
+
+        assertThat(result).isEqualTo("fallback")
+    }
+
+    @Test
+    fun `RF65_otherFailuresPropagate`() {
+        var fallbackCalled = false
+
+        assertThatThrownBy {
+            transactions.inTransactionOrElse(onDatabaseFailure = { fallbackCalled = true; "fallback" }) { error("boom") }
+        }.hasMessage("boom")
+
+        assertThat(fallbackCalled).isFalse()
     }
 }

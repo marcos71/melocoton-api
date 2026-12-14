@@ -114,10 +114,9 @@ class PieceQueriesJdbc(private val jdbc: JdbcTemplate) : PieceQueries {
             updatedAt = rs.instant("updated_at"),
         )
     }
-
-    private companion object {
-        const val UPDATED_AT = "COALESCE((SELECT max(h.occurred_at) FROM piece_status_history h WHERE h.piece_id = p.id), p.created_at)"
-    }
 }
+
+/** DI-71: the last history event of the piece `p`, or its creation date. Shared by every read that orders by recency. */
+internal const val UPDATED_AT = "COALESCE((SELECT max(h.occurred_at) FROM piece_status_history h WHERE h.piece_id = p.id), p.created_at)"
 
 private fun ResultSet.instant(column: String): Instant = getObject(column, OffsetDateTime::class.java).toInstant()

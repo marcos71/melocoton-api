@@ -215,6 +215,38 @@
         "tags" : [ "Assistant teachers" ]
       }
     },
+    "/api/v1/assistant/seed-ideas" : {
+      "get" : {
+        "operationId" : "getSeedIdeas",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SeedIdeasResponse"
+                }
+              }
+            },
+            "description" : "The 20 seed ideas"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The fixed seed ideas, for inspiration (RF-70)",
+        "tags" : [ "Assistant" ]
+      }
+    },
     "/api/v1/auth/login" : {
       "post" : {
         "operationId" : "login",
@@ -770,6 +802,49 @@
           "serviceToken" : [ ]
         } ],
         "summary" : "Close the attendance of the lessons whose day is over (CU-18, RF-59, RN-21)",
+        "tags" : [ "Jobs" ]
+      }
+    },
+    "/api/v1/jobs/close-interrupted-ai-calls" : {
+      "post" : {
+        "description" : "Every query in progress for more than 2 minutes becomes a provider failure. Idempotent: a second run changes nothing.",
+        "operationId" : "closeInterruptedAiCalls",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobRunResponse"
+                }
+              }
+            },
+            "description" : "The run finished; affected is the number of queries it closed"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_authenticated: the service token is missing or wrong"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "service_busy: the database was busy; the timer runs it again"
+          }
+        },
+        "security" : [ {
+          "serviceToken" : [ ]
+        } ],
+        "summary" : "Close the assistant queries that were interrupted (RF-68, RN-21)",
         "tags" : [ "Jobs" ]
       }
     },
@@ -3319,6 +3394,131 @@
         } ],
         "summary" : "The student's own data (CU-21 step 4; D-33)",
         "tags" : [ "My home" ]
+      }
+    },
+    "/api/v1/students/me/assistant/ideas" : {
+      "post" : {
+        "description" : "Answers 200 with the seed ideas and a degradationReason when the model cannot answer (PROVIDER_UNAVAILABLE) or the month's budget is spent (MONTHLY_BUDGET_EXHAUSTED). It can take up to about 26 seconds.",
+        "operationId" : "requestIdeas",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/IdeasRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IdeasResponse"
+                }
+              }
+            },
+            "description" : "The ideas, from the model (source AI) or the seed list (source SEED)"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "invalid_query: the text is longer than 300 characters or the count is not between 1 and 5"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "not_authenticated"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "forbidden: only a student asks the assistant"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "query_in_progress: the student already has a query being answered. student_inactive"
+          },
+          "429" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "monthly_limit_reached: details is AssistantLimitDetails (DI-23); the rejection is recorded. too_many_requests: more than 60 requests in a minute from the same user"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "service_busy: the database was busy"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Ask the assistant for piece ideas (CU-IA1, RF-65 to RF-69)",
+        "tags" : [ "Assistant" ]
+      }
+    },
+    "/api/v1/students/me/assistant/usage" : {
+      "get" : {
+        "operationId" : "getAssistantUsage",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssistantUsageResponse"
+                }
+              }
+            },
+            "description" : "Queries used, the limit, the renewal day and whether the assistant can answer"
+          },
+          "429" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "too_many_requests: more than 60 requests in a minute from the same user"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The student's use of the assistant this month (RF-68)",
+        "tags" : [ "Assistant" ]
       }
     },
     "/api/v1/students/me/bookings/{bookingId}/cancel" : {
@@ -6000,6 +6200,15 @@
         },
         "required" : [ "dayOfWeek", "endTime", "id", "startTime" ]
       },
+      "AssistantLimitDetails" : {
+        "properties" : {
+          "renewsOn" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "renewsOn" ]
+      },
       "AssistantTeacherResponse" : {
         "type" : "object",
         "properties" : {
@@ -6021,6 +6230,29 @@
           }
         },
         "required" : [ "active", "email", "id", "name", "phone" ]
+      },
+      "AssistantUsageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "assistantAvailable" : {
+            "type" : "boolean",
+            "description" : "False when the model is not configured or the month's budget is spent"
+          },
+          "limit" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "renewsOn" : {
+            "type" : "string",
+            "format" : "date",
+            "description" : "First day of next month"
+          },
+          "used" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "assistantAvailable", "limit", "renewsOn", "used" ]
       },
       "AttendanceResponse" : {
         "type" : "object",
@@ -6772,6 +7004,69 @@
           }
         },
         "required" : [ "database", "status" ]
+      },
+      "IdeaResponse" : {
+        "type" : "object",
+        "properties" : {
+          "description" : {
+            "type" : "string"
+          },
+          "technique" : {
+            "type" : "string",
+            "enum" : [ "PINCH", "MOLD", "COIL", "SLAB", "BLOCK" ]
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "description", "technique", "title" ]
+      },
+      "IdeasRequest" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "default" : 3,
+            "description" : "How many ideas to give",
+            "maximum" : 5,
+            "minimum" : 1
+          },
+          "query" : {
+            "type" : [ "string", "null" ],
+            "description" : "What the student wants; blank or missing means no request",
+            "maxLength" : 300
+          }
+        }
+      },
+      "IdeasResponse" : {
+        "type" : "object",
+        "properties" : {
+          "callId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "degradationReason" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "PROVIDER_UNAVAILABLE", "MONTHLY_BUDGET_EXHAUSTED" ]
+          },
+          "ideas" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/IdeaResponse"
+            }
+          },
+          "remainingQueriesThisMonth" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Queries the student can still make this month"
+          },
+          "source" : {
+            "type" : "string",
+            "enum" : [ "AI", "SEED" ]
+          }
+        },
+        "required" : [ "callId", "ideas", "remainingQueriesThisMonth", "source" ]
       },
       "InArrearsDetails" : {
         "properties" : {
@@ -8206,6 +8501,18 @@
           }
         },
         "required" : [ "lessonDate", "slotId", "startTime" ]
+      },
+      "SeedIdeasResponse" : {
+        "type" : "object",
+        "properties" : {
+          "ideas" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/IdeaResponse"
+            }
+          }
+        },
+        "required" : [ "ideas" ]
       },
       "SessionResponse" : {
         "type" : "object",

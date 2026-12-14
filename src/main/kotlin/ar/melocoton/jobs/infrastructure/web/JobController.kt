@@ -2,6 +2,7 @@ package ar.melocoton.jobs.infrastructure.web
 
 import ar.melocoton.jobs.application.ApplyScheduledWithdrawals
 import ar.melocoton.jobs.application.CloseAttendance
+import ar.melocoton.jobs.application.CloseInterruptedAiCalls
 import ar.melocoton.jobs.application.ExpireAbsences
 import ar.melocoton.jobs.application.ExpireMakeupRequests
 import ar.melocoton.jobs.application.ExtendFixedBookingWindow
@@ -24,6 +25,7 @@ private const val EXPIRE_COUNTER_PROPOSALS = "expire-counter-proposals"
 private const val EXPIRE_PENDING_REQUESTS = "expire-pending-requests"
 private const val EXPIRE_ABSENCES = "expire-absences"
 private const val EXTEND_ROLLING_WINDOW = "extend-rolling-window"
+private const val CLOSE_INTERRUPTED_AI_CALLS = "close-interrupted-ai-calls"
 
 /** The scheduled jobs, called by the timer with the service token (D-55). The rule is in ServiceTokenSecurityConfig. */
 @RestController
@@ -36,6 +38,7 @@ class JobController(
     private val expireMakeupRequests: ExpireMakeupRequests,
     private val expireAbsences: ExpireAbsences,
     private val extendFixedBookingWindow: ExtendFixedBookingWindow,
+    private val closeInterruptedAiCalls: CloseInterruptedAiCalls,
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -196,5 +199,31 @@ class JobController(
         // After the use case, so after the commit: the line only says a run that really happened (RNF-18).
         log.info("job={} affected={} ranAt={}", EXTEND_ROLLING_WINDOW, result.affected, result.ranAt)
         return result.toResponse(EXTEND_ROLLING_WINDOW)
+    }
+
+    @PostMapping("/$CLOSE_INTERRUPTED_AI_CALLS")
+    @Operation(
+        operationId = "closeInterruptedAiCalls",
+        summary = "Close the assistant queries that were interrupted (RF-68, RN-21)",
+        description = "Every query in progress for more than 2 minutes becomes a provider failure. Idempotent: a second run changes nothing.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "The run finished; affected is the number of queries it closed"),
+        ApiResponse(
+            responseCode = "401",
+            description = "not_authenticated: the service token is missing or wrong",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
+        ApiResponse(
+            responseCode = "503",
+            description = "service_busy: the database was busy; the timer runs it again",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
+    )
+    fun closeInterruptedAiCalls(): JobRunResponse {
+        val result = closeInterruptedAiCalls.close()
+        // After the use case, so after the commit: the line only says a run that really happened (RNF-18).
+        log.info("job={} affected={} ranAt={}", CLOSE_INTERRUPTED_AI_CALLS, result.affected, result.ranAt)
+        return result.toResponse(CLOSE_INTERRUPTED_AI_CALLS)
     }
 }

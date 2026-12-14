@@ -31,7 +31,7 @@ jobs:
 
       - name: Every 15 minutes
         if: github.event.schedule == '7,22,37,52 * * * *'
-        run: scripts/run-jobs.sh expire-counter-proposals expire-pending-requests close-attendance apply-scheduled-withdrawals
+        run: scripts/run-jobs.sh expire-counter-proposals expire-pending-requests close-attendance apply-scheduled-withdrawals close-interrupted-ai-calls
 
       - name: Nightly 23:59
         if: github.event.schedule == '59 2 * * *'
