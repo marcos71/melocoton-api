@@ -118,14 +118,14 @@ class JobEndpointTest(
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["expire-counter-proposals", "expire-pending-requests", "expire-absences", "extend-rolling-window"])
+    @ValueSource(strings = ["expire-counter-proposals", "expire-pending-requests", "expire-absences", "extend-rolling-window", "close-interrupted-ai-calls"])
     fun `D55_newJobsWithoutTokenAre401`(job: String) {
         postJob(job, null).isNotAuthenticated()
         postJob(job, teacherSessionToken()).isNotAuthenticated()
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["expire-counter-proposals", "expire-pending-requests", "expire-absences", "extend-rolling-window"])
+    @ValueSource(strings = ["expire-counter-proposals", "expire-pending-requests", "expire-absences", "extend-rolling-window", "close-interrupted-ai-calls"])
     fun `RNF18_eachNewJob_returnsJobAffectedRanAt`(job: String) {
         postJob(job, serviceToken.serviceToken).andExpect {
             status { isOk() }

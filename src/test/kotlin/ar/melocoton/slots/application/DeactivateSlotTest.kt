@@ -23,6 +23,8 @@ class DeactivateSlotTest {
             if (calls == 1) return Unit as T
             throw failure
         }
+
+        override fun <T> inTransactionOrElse(onDatabaseFailure: (Exception) -> T, block: () -> T): T = inTransaction(block)
     }
 
     @Test

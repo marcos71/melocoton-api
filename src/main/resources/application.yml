@@ -115,3 +115,12 @@ melocoton:
   jobs:
     # Secret the scheduler sends to call /api/v1/jobs/** (D-55): at least 32 characters.
     service-token: ${JOBS_SERVICE_TOKEN}
+  ai:
+    # The idea assistant (DI-256, DI-257). Without the Gemini key and model it starts disabled and every query
+    # gets the seed ideas. Prices are US dollars per million tokens; 0 while the free tier is used.
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:}
+    price:
+      input-usd-per-million: ${AI_INPUT_PRICE_USD_PER_MTOK:0}
+      output-usd-per-million: ${AI_OUTPUT_PRICE_USD_PER_MTOK:0}

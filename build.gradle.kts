@@ -39,6 +39,10 @@ dependencies {
 	implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
 	// Builds the RFC 822 message the Gmail API sends (DI-13): encoding, address validation and header safety
 	implementation("org.eclipse.angus:jakarta.mail")
+	// The AI provider guard: circuit breaker, bulkhead and time limiter (RNF-22, 02 section 1.1)
+	implementation("io.github.resilience4j:resilience4j-circuitbreaker:2.4.0")
+	implementation("io.github.resilience4j:resilience4j-bulkhead:2.4.0")
+	implementation("io.github.resilience4j:resilience4j-timelimiter:2.4.0")
 	runtimeOnly("org.postgresql:postgresql")
 	testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-flyway-test")

@@ -9,4 +9,12 @@ package ar.melocoton.shared.application.port
 interface TransactionRunner {
 
     fun <T> inTransaction(block: () -> T): T
+
+    /**
+     * Like [inTransaction], but a database failure (lock or statement timeout, lost connection, a transaction that
+     * cannot begin or commit) is passed to [onDatabaseFailure] after the rollback, and its result is returned.
+     * Anything else the block throws propagates. For best-effort writes only: when the caller already has a
+     * transaction the block joins it, a failure marks it rollback-only and the fallback cannot save it.
+     */
+    fun <T> inTransactionOrElse(onDatabaseFailure: (Exception) -> T, block: () -> T): T
 }

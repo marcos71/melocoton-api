@@ -25,6 +25,9 @@ interface PieceRepository {
     /** Names of the student's non-voided pieces (DI-26). Read it holding the student lock (DI-73). */
     fun namesInUse(studentId: Long): List<PieceName>
 
+    /** The student's non-voided pieces, the most recently updated first (`updated_at` as in DI-71, then `id`), at most [limit] (DI-256). */
+    fun findRecentByStudent(studentId: Long, limit: Int): List<Piece>
+
     /** D-34: UPDATE piece SET status = :new WHERE id = :id AND status = :expected AND voided_at IS NULL. True when one row changed. */
     fun saveStatus(id: Long, expected: PieceStatus, new: PieceStatus): Boolean
 

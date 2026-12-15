@@ -30,6 +30,13 @@ melocoton:
   jobs:
     # Test-only token (D-55); production reads JOBS_SERVICE_TOKEN.
     service-token: test-only-service-token-for-melocoton-jobs-0123456789
+  ai:
+    # Short limits so the guard tests do not wait for the production ones (RNF-22); the model is FakeProvider.
+    attempt-timeout: 1s
+    retry-delay: 100ms
+    queue-wait: 500ms
+    circuit:
+      open-for: 2s
 
 # OpenApiContractTest reads /v3/api-docs; production keeps the documentation closed.
 springdoc:

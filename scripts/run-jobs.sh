@@ -11,6 +11,7 @@ readonly KNOWN_JOBS=(
   expire-pending-requests
   expire-absences
   extend-rolling-window
+  close-interrupted-ai-calls
 )
 
 if [ "$#" -eq 0 ]; then

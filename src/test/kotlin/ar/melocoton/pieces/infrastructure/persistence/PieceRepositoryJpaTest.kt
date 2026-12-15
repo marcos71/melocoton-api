@@ -137,4 +137,39 @@ class PieceRepositoryJpaTest(
         assertThat(pieces.findByIds(listOf(piece, -1L)).map { it.id }).containsExactly(piece)
         assertThat(pieces.findByIds(emptyList())).isEmpty()
     }
+
+    @Test
+    fun `CP28_recentPiecesAreOnlyTheStudentsNonVoidedMostRecentlyUpdatedFirst`() {
+        val studentA = fixtures.monthlyStudent()
+        val studentB = fixtures.monthlyStudent()
+        val oldest = fixtures.piece(studentA)
+        val newest = fixtures.piece(studentA)
+        val voided = fixtures.piece(studentA)
+        val other = fixtures.piece(studentB)
+        jdbc.update("UPDATE piece SET created_at = ? WHERE id = ?", OffsetDateTime.parse("2026-11-01T10:00:00Z"), oldest)
+        jdbc.update("UPDATE piece SET created_at = ? WHERE id = ?", OffsetDateTime.parse("2026-11-02T10:00:00Z"), newest)
+        jdbc.update("UPDATE piece SET created_at = ? WHERE id = ?", OffsetDateTime.parse("2026-11-03T10:00:00Z"), voided)
+        pieces.saveVoid(voided, PieceStatus.IN_PROGRESS, "Rota", studentA, at)
+
+        val recent = pieces.findRecentByStudent(studentA, limit = 15).map { it.id }
+
+        assertThat(recent).containsExactly(newest, oldest)
+        assertThat(recent).doesNotContain(other, voided)
+    }
+
+    @Test
+    fun `CP28_recentPiecesAreOrderedByTheLastHistoryEventAndCappedByTheLimit`() {
+        val student = fixtures.monthlyStudent()
+        val first = fixtures.piece(student, withCreationEvent = true)
+        val second = fixtures.piece(student)
+        jdbc.update("UPDATE piece SET created_at = ? WHERE id = ?", OffsetDateTime.parse("2026-11-01T10:00:00Z"), second)
+        jdbc.update(
+            """INSERT INTO piece_status_history (piece_id, previous_status, new_status, event_type, occurred_at, user_id, operation_id)
+               VALUES (?, 'IN_PROGRESS', 'BISQUE_FIRED', 'ADVANCED', ?, ?, gen_random_uuid())""",
+            first, OffsetDateTime.parse("2026-12-05T10:00:00Z"), student,
+        )
+
+        assertThat(pieces.findRecentByStudent(student, limit = 15).map { it.id }).containsExactly(first, second)
+        assertThat(pieces.findRecentByStudent(student, limit = 1).map { it.id }).containsExactly(first)
+    }
 }

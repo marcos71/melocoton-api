@@ -46,6 +46,15 @@ class PieceRepositoryJpa(
         studentId,
     )
 
+    override fun findRecentByStudent(studentId: Long, limit: Int): List<Piece> = jdbc.query(
+        """SELECT p.id, p.student_id, p.name, p.notes, p.status, false AS voided FROM piece p
+           WHERE p.student_id = ? AND p.voided_at IS NULL
+           ORDER BY $UPDATED_AT DESC, p.id DESC
+           LIMIT ?""",
+        { rs, _ -> rs.toPiece() },
+        studentId, limit,
+    )
+
     override fun saveStatus(id: Long, expected: PieceStatus, new: PieceStatus): Boolean = jdbc.update(
         "UPDATE piece SET status = ? WHERE id = ? AND status = ? AND voided_at IS NULL",
         new.name, id, expected.name,

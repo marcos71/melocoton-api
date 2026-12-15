@@ -47,6 +47,7 @@ class OpenApiConfig {
      * Every endpoint that needs a session can answer 429 when the user goes over the per-user
      * limit (RNF-25, DI-36). It is not declared on each controller: the filter, not the
      * controller, produces it, so it is added here to the operations that need a session (not to the jobs, which take the service token).
+     * An operation that declares its own 429, such as the assistant's monthly limit, keeps it.
      */
     @Bean
     fun rateLimitResponseCustomizer() = OpenApiCustomizer { openApi ->
@@ -60,7 +61,7 @@ class OpenApiConfig {
             )
         openApi.paths?.values?.flatMap { it.readOperations() }
             ?.filter { operation -> operation.security.orEmpty().any { "bearerAuth" in it } }
-            ?.forEach { it.responses.addApiResponse("429", response) }
+            ?.forEach { if (it.responses["429"] == null) it.responses.addApiResponse("429", response) }
     }
 
     /**
